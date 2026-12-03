@@ -52,9 +52,18 @@ def test_run_end_to_end_on_fake_sources(tmp_path):
         json.dump({'initial_cash': 50_000.0, 'positions': [],
                    'flows': [{'session': '2026-11-03', 'amount': 100_000.0}]}, fh)
     report = checkpoint.run(str(tmp_path / 'out'), fetch=fetch, get_list=lambda: (syms, 'fake list'),
-                            state_dir=str(state))
+                            state_dir=str(state), get_funds=lambda: {'Smallcap funds': {
+                                'Fund A': pd.Series([10.0, 9.0], index=pd.to_datetime(['2026-10-01', '2026-11-20'])),
+                                'Fund B': pd.Series([10.0, 11.0], index=pd.to_datetime(['2026-10-01', '2026-11-20']))}})
     for heading in ('## 1. Does the live bot', '## 2. The V4 forward test', '## 3. What 6, 12 or 24 months',
                     '## 4. The checkpoint'):
         assert heading in report
     assert 'net of ₹1,00,000 moved in' in report or 'net of ₹100,000 moved in' in report
+    assert '| Smallcap funds (2): median |' in report and 'share the live sleeve beat' in report
     assert '| 6 months |' in report and (tmp_path / 'out' / 'CHECKPOINT.md').exists()
+
+
+def test_window_return_needs_the_start_covered():
+    s = pd.Series([100.0, 110.0, 121.0], index=pd.to_datetime(['2026-10-03', '2026-10-20', '2026-11-20']))
+    assert np.isclose(checkpoint.window_return(s, pd.Timestamp('2026-10-05'), pd.Timestamp('2026-11-21')), 0.21)
+    assert np.isnan(checkpoint.window_return(s, pd.Timestamp('2026-09-01'), pd.Timestamp('2026-11-21')))

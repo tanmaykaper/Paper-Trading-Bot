@@ -42,9 +42,10 @@ import numpy as np
 import pandas as pd
 
 from ..listing import nse_equities
-from .diagnosis import JUMP, LIVE_START, adjusted, ca_events, live_ledger, live_twr, rotate, scores
+from .diagnosis import BENCHMARKS, JUMP, LIVE_START, adjusted, ca_events, live_ledger, live_twr, rotate, scores
 from .experiments import Panel, locked_bars
 from .fast import market, phase_runs
+from .hurdle import EXCLUDE, FUND_HOUSES, MFAPI, _get_json
 from .phase5 import FETCH_START, WIN_START, fetch_range
 from .phase5b import ever_eligible
 
@@ -58,6 +59,52 @@ CA_SESSIONS = 10
 LIVE_CAPITAL = 50_000.0
 CAPITAL = 150_000.0
 SPANS = ((126, '6 months'), (252, '12 months'), (504, '24 months'))
+
+
+# Fund categories the live book is compared with: (label, words a scheme name
+# must contain one of, search queries). Direct-Growth schemes only.
+CATEGORIES = [
+    ('Smallcap funds', ('small cap', 'smallcap', 'small-cap', 'smaller companies'),
+     ['small cap', 'smallcap'] + [f'{h} small cap' for h in FUND_HOUSES]),
+    ('Midcap funds', ('mid cap', 'midcap', 'mid-cap'),
+     ['mid cap', 'midcap'] + [f'{h} mid cap' for h in FUND_HOUSES]),
+    ('Flexi cap funds', ('flexi cap', 'flexicap', 'flexi-cap'),
+     ['flexi cap', 'flexicap'] + [f'{h} flexi cap' for h in FUND_HOUSES]),
+    ('Momentum index funds and ETFs', ('momentum',), ['momentum', 'momentum 30', 'momentum 50']),
+]
+
+
+def fund_navs(fetch=_get_json):
+    """{category: {scheme name: NAV series}} from mfapi.in, Direct-Growth only."""
+    out = {}
+    for label, words, queries in CATEGORIES:
+        seen, funds = set(), {}
+        for q in queries:
+            for row in fetch(f'{MFAPI}/mf/search', {'q': q}) or []:
+                name, code = str(row.get('schemeName', '')), row.get('schemeCode')
+                low = name.lower()
+                if code in seen or not any(w in low for w in words):
+                    continue
+                seen.add(code)
+                if 'direct' not in low or 'growth' not in low or any(x in low for x in EXCLUDE):
+                    continue
+                rows = (fetch(f'{MFAPI}/mf/{code}') or {}).get('data') or []
+                nav = pd.Series({pd.to_datetime(r['date'], format='%d-%m-%Y'): float(r['nav'])
+                                 for r in rows if r.get('nav') not in (None, '', 'N.A.')}).sort_index()
+                if len(nav):
+                    funds[name] = nav
+        out[label] = funds
+    return out
+
+
+def window_return(series, start, end):
+    """Return from the last value on or before `start` to the last on or before
+    `end`; NaN when the series doesn't cover `start`."""
+    s = series.dropna()
+    a, b = s[s.index <= start], s[s.index <= end]
+    if not len(a) or not len(b) or (start - a.index[-1]).days > 7:
+        return np.nan
+    return float(b.iloc[-1] / a.iloc[-1] - 1)
 
 
 def replay(Q, score, eligible, t0, capital, buy_filter=None, shift=0):
@@ -113,7 +160,7 @@ def _p(v):
     return '—' if v is None or not np.isfinite(v) else f'{v * 100:+.1f}%'
 
 
-def run(out_dir, fetch=None, get_list=None, state_dir=os.path.join('state', 'momentum')):
+def run(out_dir, fetch=None, get_list=None, state_dir=os.path.join('state', 'momentum'), get_funds=None):
     from ..universe import INDEX_SYMBOL
 
     fetch = fetch or fetch_range
@@ -162,6 +209,39 @@ def run(out_dir, fetch=None, get_list=None, state_dir=os.path.join('state', 'mom
                'a data fault to chase._', '']
     else:
         md += ['_No live ledger, or the first decision date is not in the data: skipped._', '']
+
+    # ── 1b against indices and funds ─────────────────────────────────────────
+    if live is not None:
+        end_live = e.index[-1]
+        md += ['### Against the indices and the funds you could have bought instead', '',
+               f'Same window, {LIVE_START.date()} to {end_live.date()}. Fund returns are NAV to NAV, after '
+               'the fund\'s expenses; the live sleeve is after Zerodha charges. Neither is after tax.', '',
+               '| | return | live sleeve ahead by |', '|---|---|---|',
+               f'| **Live sleeve** | **{_p(live)}** | |']
+        bench = fetch(list(BENCHMARKS), FETCH_START, end)
+        for sym, label in BENCHMARKS.items():
+            d = bench.get(sym)
+            if d is not None and len(d):
+                b = d.set_index(pd.to_datetime(d['datetime']))['close'].astype(float)
+                x = window_return(b, LIVE_START, end_live)
+                if np.isfinite(x):
+                    md.append(f'| {label} | {_p(x)} | {_p(live - x)} |')
+        try:
+            funds = (get_funds or fund_navs)()
+        except Exception as exc:                    # the comparison is a courtesy; never fail the study on it
+            logger.warning(f'fund NAVs unavailable: {exc}')
+            funds = {}
+        for label, navs in funds.items():
+            rets = {n: window_return(v, LIVE_START, end_live) for n, v in navs.items()}
+            rets = {n: x for n, x in rets.items() if np.isfinite(x)}
+            if not rets:
+                continue
+            v = np.array(list(rets.values()))
+            best = max(rets, key=rets.get)
+            md.append(f'| {label} ({len(v)}): median | {_p(np.median(v))} | {_p(live - np.median(v))} |')
+            md.append(f'| {label}: best ({best}) | {_p(rets[best])} | {_p(live - rets[best])} |')
+            md.append(f'| {label}: share the live sleeve beat | {(v < live).mean():.0%} | |')
+        md.append('')
 
     # ── 2 V4 forward ─────────────────────────────────────────────────────────
     md += ['## 2. The V4 forward test, from 3 Nov 2026', '']
