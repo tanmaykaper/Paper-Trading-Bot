@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="320" viewBox="0 0 800 320" role="img" aria-labelledby="t" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
-<title id="t">Money in your pocket after charges and tax: ₹1,46,259 on 9 Dec 2026, −2.49% on the ₹1,50,000 put in on 5 Oct 2026.</title>
+<title id="t">Money in your pocket after charges and tax: ₹1,46,120 on 10 Dec 2026, −2.59% on the ₹1,50,000 put in on 5 Oct 2026.</title>
 <line x1="86" x2="104" y1="15" y2="15" stroke="#2a78d6" stroke-width="2" stroke-linecap="round"/>
 <text x="112" y="19" font-size="12" fill="#52514e">In your pocket, after charges and tax</text>
 <line x1="399" x2="417" y1="15" y2="15" stroke="#a8a79f" stroke-width="1" stroke-linecap="round"/>
@@ -18,14 +18,14 @@
 <text x="76" y="50.0" text-anchor="end" font-size="12" fill="#52514e" style="font-variant-numeric:tabular-nums">₹1,55,000</text>
 <line x1="86" x2="688" y1="93.2" y2="93.2" stroke="#a8a79f" stroke-width="1"/>
 <text x="86.0" y="308" text-anchor="start" font-size="12" fill="#52514e">5 Oct 2026</text>
-<text x="209.1" y="308" text-anchor="middle" font-size="12" fill="#52514e">16 Oct</text>
-<text x="332.3" y="308" text-anchor="middle" font-size="12" fill="#52514e">30 Oct</text>
-<text x="441.7" y="308" text-anchor="middle" font-size="12" fill="#52514e">12 Nov</text>
-<text x="564.9" y="308" text-anchor="middle" font-size="12" fill="#52514e">26 Nov</text>
-<text x="688.0" y="308" text-anchor="end" font-size="12" fill="#52514e">9 Dec</text>
-<path d="M86.0,282.0 L86.0,93.2 L99.7,90.6 L113.4,87.3 L127.0,91.9 L140.7,145.2 L154.4,139.2 L168.1,146.3 L181.8,150.2 L195.5,158.9 L209.1,159.8 L222.8,167.9 L236.5,196.2 L250.2,206.9 L263.9,232.8 L277.5,213.3 L291.2,193.5 L304.9,191.8 L318.6,178.6 L332.3,198.5 L346.0,212.0 L359.6,170.7 L373.3,117.9 L387.0,129.2 L400.7,171.8 L414.4,150.5 L428.0,125.7 L441.7,126.9 L455.4,135.1 L469.1,160.1 L482.8,172.7 L496.5,155.9 L510.1,175.5 L523.8,202.5 L537.5,217.2 L551.2,238.6 L564.9,228.4 L578.5,203.7 L592.2,171.9 L605.9,159.2 L619.6,143.9 L633.3,151.6 L647.0,145.6 L660.6,146.2 L674.3,152.1 L688.0,128.5 L688.0,282.0 Z" fill="#2a78d6" fill-opacity="0.08"/>
-<polyline points="86.0,93.2 99.7,90.6 113.4,87.3 127.0,91.9 140.7,145.2 154.4,139.2 168.1,146.3 181.8,150.2 195.5,158.9 209.1,159.8 222.8,167.9 236.5,196.2 250.2,206.9 263.9,232.8 277.5,213.3 291.2,193.5 304.9,191.8 318.6,178.6 332.3,198.5 346.0,212.0 359.6,170.7 373.3,117.9 387.0,129.2 400.7,171.8 414.4,150.5 428.0,125.7 441.7,126.9 455.4,135.1 469.1,160.1 482.8,172.7 496.5,155.9 510.1,175.5 523.8,202.5 537.5,217.2 551.2,238.6 564.9,228.4 578.5,203.7 592.2,171.9 605.9,159.2 619.6,143.9 633.3,151.6 647.0,145.6 660.6,146.2 674.3,152.1 688.0,128.5" fill="none" stroke="#2a78d6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="688.0" cy="128.5" r="5" fill="#2a78d6" stroke="#ffffff" stroke-width="2"/>
-<text x="700.0" y="128.5" font-size="14" font-weight="600" fill="#0b0b0b">₹1,46,259</text>
-<text x="700.0" y="145.5" font-size="12" fill="#52514e">−2.49%</text>
+<text x="206.4" y="308" text-anchor="middle" font-size="12" fill="#52514e">16 Oct</text>
+<text x="326.8" y="308" text-anchor="middle" font-size="12" fill="#52514e">30 Oct</text>
+<text x="447.2" y="308" text-anchor="middle" font-size="12" fill="#52514e">13 Nov</text>
+<text x="567.6" y="308" text-anchor="middle" font-size="12" fill="#52514e">27 Nov</text>
+<text x="688.0" y="308" text-anchor="end" font-size="12" fill="#52514e">10 Dec</text>
+<path d="M86.0,282.0 L86.0,93.2 L99.4,90.6 L112.8,87.3 L126.1,91.9 L139.5,145.2 L152.9,139.2 L166.3,146.3 L179.6,150.2 L193.0,158.9 L206.4,159.8 L219.8,167.9 L233.2,196.2 L246.5,206.9 L259.9,232.8 L273.3,213.3 L286.7,193.5 L300.0,191.8 L313.4,178.6 L326.8,198.5 L340.2,212.0 L353.6,170.7 L366.9,117.9 L380.3,129.2 L393.7,171.8 L407.1,150.5 L420.4,125.7 L433.8,126.9 L447.2,135.1 L460.6,160.1 L474.0,172.7 L487.3,155.9 L500.7,175.5 L514.1,202.5 L527.5,217.2 L540.8,238.6 L554.2,228.4 L567.6,203.7 L581.0,171.9 L594.4,159.2 L607.7,143.9 L621.1,151.6 L634.5,145.6 L647.9,146.2 L661.2,152.1 L674.6,128.5 L688.0,129.8 L688.0,282.0 Z" fill="#2a78d6" fill-opacity="0.08"/>
+<polyline points="86.0,93.2 99.4,90.6 112.8,87.3 126.1,91.9 139.5,145.2 152.9,139.2 166.3,146.3 179.6,150.2 193.0,158.9 206.4,159.8 219.8,167.9 233.2,196.2 246.5,206.9 259.9,232.8 273.3,213.3 286.7,193.5 300.0,191.8 313.4,178.6 326.8,198.5 340.2,212.0 353.6,170.7 366.9,117.9 380.3,129.2 393.7,171.8 407.1,150.5 420.4,125.7 433.8,126.9 447.2,135.1 460.6,160.1 474.0,172.7 487.3,155.9 500.7,175.5 514.1,202.5 527.5,217.2 540.8,238.6 554.2,228.4 567.6,203.7 581.0,171.9 594.4,159.2 607.7,143.9 621.1,151.6 634.5,145.6 647.9,146.2 661.2,152.1 674.6,128.5 688.0,129.8" fill="none" stroke="#2a78d6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="688.0" cy="129.8" r="5" fill="#2a78d6" stroke="#ffffff" stroke-width="2"/>
+<text x="700.0" y="129.8" font-size="14" font-weight="600" fill="#0b0b0b">₹1,46,120</text>
+<text x="700.0" y="146.8" font-size="12" fill="#52514e">−2.59%</text>
 </svg>

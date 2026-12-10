@@ -3,24 +3,24 @@
 <!-- progress:start — drawn by scripts/progress.py after every bot run; edits here are overwritten -->
 ## How the money is doing
 
-**₹1,46,259 in your pocket**, from ₹1,50,000 put in on 5 Oct 2026 (−2.49%), at the close on 9 Dec 2026.
+**₹1,46,120 in your pocket**, from ₹1,50,000 put in on 5 Oct 2026 (−2.59%), at the close on 10 Dec 2026.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/progress/chart-dark.svg">
-  <img alt="Line chart of the money in your pocket after charges and tax, from ₹1,50,000 on 5 Oct 2026 to ₹1,46,259 on 9 Dec 2026." src="docs/progress/chart-light.svg">
+  <img alt="Line chart of the money in your pocket after charges and tax, from ₹1,50,000 on 5 Oct 2026 to ₹1,46,120 on 10 Dec 2026." src="docs/progress/chart-light.svg">
 </picture>
 
 That is what the three bots' paper trades would have left you with as real trades, had you sold everything at that close: after Zerodha's charges and slippage on every trade, the cost of selling the open positions, and income tax on the profit.
 
-| Bot | Since | Value | Return | Change on 9 Dec | Closed trades | Open now |
+| Bot | Since | Value | Return | Change on 10 Dec | Closed trades | Open now |
 |---|---|---|---|---|---|---|
-| Momentum | 5 Oct 2026 | ₹1,47,191 | −4.13% | +₹3,074 | 3 | 10 |
+| Momentum | 5 Oct 2026 | ₹1,47,015 | −4.25% | −₹176 | 3 | 10 |
 | Swing (retired) | 5 Oct 2026 | ₹0 | +3.36% | ₹0 | 4 | 0 |
 | Intraday (retired) | 9 Oct 2026 | ₹0 | −11.84% | ₹0 | 75 | 0 |
-| **All three** | | **₹1,47,191** | **−1.87%** | +₹3,074 | 82 | 10 |
+| **All three** | | **₹1,47,015** | **−1.99%** | −₹176 | 82 | 10 |
 | Selling the open positions | | −₹359 | | | | |
-| Tax on the profit | | −₹573 | | | | |
-| **In your pocket** | | **₹1,46,259** | **−2.49%** | | | |
+| Tax on the profit | | −₹536 | | | | |
+| **In your pocket** | | **₹1,46,120** | **−2.59%** | | | |
 
 <sub>Value is cash plus open positions at the close, after the charges already paid. A bot's return is time-weighted, so money moved between bots counts as neither profit nor loss; a retired bot's cash moves to momentum once it is flat (state/sleeves.json). Tax is 20.8% on delivery profits (short-term capital gains) and 31.2% on intraday profits (speculative income at the top slab); a loss pays none. Dividends and tax-year boundaries are not modelled. Updated by each bot after its run.</sub>
 <!-- progress:end -->

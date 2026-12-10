@@ -23,10 +23,10 @@
     "score": 5.3241,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-CUPID-1",
-    "anchor_date": "2026-12-09",
-    "anchor_open": 444.0,
-    "anchor_close": 469.5,
-    "gap_checked": "2026-12-09"
+    "anchor_date": "2026-12-10",
+    "anchor_open": 469.0,
+    "anchor_close": 470.1000061035156,
+    "gap_checked": "2026-12-10"
    }
   },
   {
@@ -49,10 +49,10 @@
     "score": 4.795,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-STLTECH-2",
-    "anchor_date": "2026-12-09",
-    "anchor_open": 588.9000244140625,
-    "anchor_close": 618.2999877929688,
-    "gap_checked": "2026-12-09"
+    "anchor_date": "2026-12-10",
+    "anchor_open": 608.0,
+    "anchor_close": 615.6500244140625,
+    "gap_checked": "2026-12-10"
    }
   },
   {
@@ -75,10 +75,10 @@
     "score": 3.6712,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-SIGMAADV-3",
-    "anchor_date": "2026-12-09",
-    "anchor_open": 1057.300048828125,
-    "anchor_close": 1060.300048828125,
-    "gap_checked": "2026-12-09"
+    "anchor_date": "2026-12-10",
+    "anchor_open": 1055.1500244140625,
+    "anchor_close": 1007.2999877929688,
+    "gap_checked": "2026-12-10"
    }
   },
   {
@@ -101,10 +101,10 @@
     "score": 3.2975,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-BLISSGVS-4",
-    "anchor_date": "2026-12-09",
-    "anchor_open": 649.9000244140625,
-    "anchor_close": 658.9000244140625,
-    "gap_checked": "2026-12-09"
+    "anchor_date": "2026-12-10",
+    "anchor_open": 646.0,
+    "anchor_close": 686.0499877929688,
+    "gap_checked": "2026-12-10"
    }
   },
   {
@@ -127,10 +127,10 @@
     "score": 2.5397,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-INDSWFTLAB-7",
-    "anchor_date": "2026-12-09",
-    "anchor_open": 317.0,
-    "anchor_close": 350.6000061035156,
-    "gap_checked": "2026-12-09"
+    "anchor_date": "2026-12-10",
+    "anchor_open": 356.0,
+    "anchor_close": 338.1000061035156,
+    "gap_checked": "2026-12-10"
    }
   },
   {
@@ -153,10 +153,10 @@
     "score": 1.9902,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-HFCL-8",
-    "anchor_date": "2026-12-09",
-    "anchor_open": 173.0,
-    "anchor_close": 181.33999633789062,
-    "gap_checked": "2026-12-09"
+    "anchor_date": "2026-12-10",
+    "anchor_open": 185.6999969482422,
+    "anchor_close": 185.8000030517578,
+    "gap_checked": "2026-12-10"
    }
   },
   {
@@ -179,10 +179,10 @@
     "score": 1.913,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-AEROFLEX-9",
-    "anchor_date": "2026-12-09",
-    "anchor_open": 489.54998779296875,
-    "anchor_close": 480.3500061035156,
-    "gap_checked": "2026-12-09"
+    "anchor_date": "2026-12-10",
+    "anchor_open": 480.3500061035156,
+    "anchor_close": 482.0,
+    "gap_checked": "2026-12-10"
    }
   },
   {
@@ -205,10 +205,10 @@
     "score": 2.1416,
     "last_bar": "2026-10-12 00:00:00",
     "order_id": "PAPER-SAKAR-1",
-    "anchor_date": "2026-12-09",
+    "anchor_date": "2026-12-10",
     "anchor_open": 1081.0,
-    "anchor_close": 1078.75,
-    "gap_checked": "2026-12-09"
+    "anchor_close": 1088.949951171875,
+    "gap_checked": "2026-12-10"
    }
   },
   {
@@ -231,10 +231,10 @@
     "score": 2.0933,
     "last_bar": "2026-10-19 00:00:00",
     "order_id": "PAPER-TBZ-1",
-    "anchor_date": "2026-12-09",
-    "anchor_open": 563.0,
-    "anchor_close": 538.9500122070312,
-    "gap_checked": "2026-12-09"
+    "anchor_date": "2026-12-10",
+    "anchor_open": 536.0,
+    "anchor_close": 541.8499755859375,
+    "gap_checked": "2026-12-10"
    }
   },
   {
@@ -263,26 +263,55 @@
    }
   }
  ],
- "pending": [],
+ "pending": [
+  {
+   "action": "SELL",
+   "symbol": "TBZ",
+   "qty": 24,
+   "ref_price": 541.8499755859375,
+   "signal_time": "2026-12-10 00:00:00",
+   "reason": "no longer eligible"
+  },
+  {
+   "action": "BUY",
+   "spec": {
+    "symbol": "MENONBE",
+    "side": "LONG",
+    "qty": 42,
+    "product": "CNC",
+    "ref_price": 350.0,
+    "stop": 0.0,
+    "signal_time": "2026-12-10 00:00:00",
+    "tag": "nbm1210MENONBE",
+    "meta": {
+     "trigger": "momentum_12_1",
+     "score": 2.1945,
+     "rank": 6
+    }
+   },
+   "order_id": "PAPER-MENONBE-1",
+   "placed": "2026-12-10 00:00:00"
+  }
+ ],
  "breakers": {
   "consecutive_losses": 0,
   "cooldown_left": 0,
   "reduced": false,
   "reduced_left": 0,
-  "session": "2026-12-09",
+  "session": "2026-12-10",
   "trades_today": 0,
   "realised_today": 0.0,
   "peak_equity": 148617.97831032114,
   "halted_for_session": false,
   "latched": false
  },
- "last_processed": "2026-12-09",
+ "last_processed": "2026-12-10",
  "traded_today": [],
  "trade_seq": 13,
  "low_eligible_runs": 0,
- "last_eligible": 873,
+ "last_eligible": 860,
  "starved_rebalances": 0,
- "sessions_since_rebalance": 4,
+ "sessions_since_rebalance": 0,
  "flows": [
   {
    "session": "2026-11-03",
