@@ -13,7 +13,7 @@ import pytest
 import nsebot.data
 from nsebot.__main__ import main
 from nsebot.broker.paper import PaperBroker
-from nsebot.config import (MAX_RISK_PCT, BotConfig, SizingConfig, swing_pullback_breakers, swing_pullback_config,
+from nsebot.config import (MAX_RISK_PCT, BotConfig, swing_pullback_breakers, swing_pullback_config,
                            swing_pullback_exits, swing_pullback_sizing, tightened)
 from nsebot.engine import DailyMarket, MomentumEngine, MomentumMarket, SwingEngine
 from nsebot.ledger import Ledger
@@ -22,7 +22,7 @@ from nsebot.risk.sizing import estimate_edge, round_trip_cost, size_position
 from nsebot.sentiment import NeutralProvider, SentimentReading
 from nsebot.signals import PullbackSignalEngine
 from conftest import daily_frame
-from test_momentum import _index as flat_index, small_cfg, small_world
+from test_momentum import small_cfg, small_world
 
 SESSIONS = [str(d.date()) for d in pd.bdate_range('2027-01-01', periods=40)]
 

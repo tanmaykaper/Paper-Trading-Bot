@@ -25,7 +25,7 @@ on:
   workflow_dispatch:
     inputs:
       study:
-        description: 'backtest | checkpoint | fast | diagnosis | growth | phase5 | phase5_diag | phase5b | symbol_check | momentum_replay | momentum_phase | hurdle | attribution | experiments | event_study'
+        description: 'backtest | checkpoint | fast | diagnosis | growth | phase5 | phase5_diag | phase5b | symbol_check | momentum_replay | momentum_phase | hurdle | attribution | experiments | event_study | swing_wf'
         default: 'backtest'
 
 permissions:
@@ -51,7 +51,7 @@ jobs:
   research:
     needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 60                  # phase5b downloads ~2,000 symbols x 10 years
+    timeout-minutes: 120                 # phase5b and swing_wf download ~2,000 symbols x 10 years
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -68,7 +68,7 @@ jobs:
         run: |
           case "$STUDY" in
             backtest) python -m nsebot backtest --out research_results ;;
-            checkpoint|fast|diagnosis|growth|phase5|phase5_diag|phase5b|symbol_check|momentum_replay|momentum_phase|hurdle|attribution|experiments|event_study) python -m "nsebot.research.$STUDY" --out research_results ;;
+            checkpoint|fast|diagnosis|growth|phase5|phase5_diag|phase5b|symbol_check|momentum_replay|momentum_phase|hurdle|attribution|experiments|event_study|swing_wf) python -m "nsebot.research.$STUDY" --out research_results ;;
             *) echo "unknown study: $STUDY" && exit 1 ;;
           esac
       - uses: actions/upload-artifact@v4

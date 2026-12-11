@@ -107,7 +107,7 @@ class NewsSentimentProvider:
             except SourceRateLimited as e:
                 self.tripped[src.name] = str(e)
                 failures.append(('rate_limited', f'{src.name}: {e}'))
-            except SourceTimeout as e:
+            except SourceTimeout:
                 failures.append(('timeout', f'{src.name}: timeout'))
             except SourceError as e:
                 failures.append(('unavailable', f'{src.name}: {e}'[:120]))
