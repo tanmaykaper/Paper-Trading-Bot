@@ -36,8 +36,9 @@ def test_the_calendar_asks_both_endpoints_for_every_month_and_records_failures()
         if 'board-meetings' in url and 'from_date=01-08-2018' in url:
             return None
         return {'data': [FILING]} if 'financial-results' in url else {'data': [MEETING]}
-    ev, failed = E.fetch_calendar('2018-07-01', '2018-09-30', get=get, pause=0)
-    assert len(asked) == 6 and 'from_date=01-07-2018&to_date=31-07-2018' in asked[0]
+    ev, failed = E.fetch_calendar('2018-07-01', '2018-09-30', get=get, pause=0, retry_wait=0)
+    assert len(asked) == 7 and 'from_date=01-07-2018&to_date=31-07-2018' in asked[0]
+    assert asked[-1] == asked[3]                                              # the refused month, asked again
     assert failed == [('2018-08', 'meetings')]
     assert set(ev['source']) == {'filing', 'meeting'} and len(ev) == 2       # duplicates collapse
 
@@ -127,3 +128,25 @@ def test_too_few_dated_results_is_void(tmp_path, monkeypatch):
     md = E.run(str(tmp_path), fetch=_fetch, get_list=lambda: (names, 'synthetic'),
                calendar=lambda: _calendar(names[:5]), isins={})
     assert 'VOID' in md and '## C' not in md
+
+
+def test_a_refused_month_that_answers_the_second_time_is_kept():
+    calls = {'n': 0}
+
+    def get(url):
+        if 'board-meetings' in url:
+            calls['n'] += 1
+            return None if calls['n'] == 1 else {'data': [MEETING]}
+        return {'data': []}
+    ev, failed = E.fetch_calendar('2018-08-01', '2018-08-31', get=get, pause=0, retry_wait=0)
+    assert failed == [] and list(ev['symbol']) == ['XYZ']
+
+
+def test_the_saved_list_stands_in_when_nse_refuses_the_runner(tmp_path, monkeypatch):
+    import json
+
+    saved = tmp_path / 'saved.json'
+    today = pd.Timestamp.now(tz='Asia/Kolkata').date()
+    saved.write_text(json.dumps({'fetched': str(today), 'symbols': [f'S{i}' for i in range(400)]}))
+    syms, note = E.current_list(str(tmp_path / 'out'), saved=str(saved), get=lambda url: None)
+    assert len(syms) == 400 and 'saved NSE list' in note

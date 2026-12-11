@@ -100,6 +100,8 @@ SEASON_DAYS = 20
 MIN_EVENT_COVERAGE = 0.50
 BUCKETS = ((-np.inf, -0.08), (-0.08, -0.04), (-0.04, 0.0), (0.0, 0.04), (0.04, 0.08), (0.08, np.inf))
 RESULT_WORDS = re.compile(r'result', re.I)
+SAVED_LIST = os.path.join(os.path.dirname(__file__), '..', '..', 'state', 'momentum', 'nse_equity_list.json')
+RETRY_WAIT_S = 60
 
 
 @dataclass(frozen=True)
@@ -194,25 +196,48 @@ def _records(payload):
     return []
 
 
-def fetch_calendar(start, end, get=None, pause=1.0):
-    """(events DataFrame [symbol, isin, when, source], months that failed)."""
+def fetch_calendar(start, end, get=None, pause=1.0, retry_wait=RETRY_WAIT_S):
+    """(events DataFrame [symbol, isin, when, source], month-requests that
+    failed). A refused month is asked again once, after a pause."""
     s = None if get else _session()
     get = get or (lambda url: _get_json(s, url))
-    rows, failed = [], []
+    urls = {'filings': NSE_API + '/corporates-financial-results?index=equities&period=Quarterly'
+                                 '&from_date={a}&to_date={b}',
+            'meetings': NSE_API + '/corporate-board-meetings?index=equities&from_date={a}&to_date={b}'}
+    parse = {'filings': parse_filings, 'meetings': parse_meetings}
+    todo = []
     for m in pd.date_range(pd.Timestamp(start).replace(day=1), end, freq='MS'):
-        a, b = m, min(m + pd.offsets.MonthEnd(0), pd.Timestamp(end))
-        fa, fb = a.strftime('%d-%m-%Y'), b.strftime('%d-%m-%Y')
-        res = get(f'{NSE_API}/corporates-financial-results?index=equities&period=Quarterly&from_date={fa}&to_date={fb}')
-        met = get(f'{NSE_API}/corporate-board-meetings?index=equities&from_date={fa}&to_date={fb}')
-        if res is None:
-            failed.append((m.strftime('%Y-%m'), 'filings'))
-        if met is None:
-            failed.append((m.strftime('%Y-%m'), 'meetings'))
-        rows += parse_filings(res) + parse_meetings(met)
-        if pause:
-            time.sleep(pause)
+        b = min(m + pd.offsets.MonthEnd(0), pd.Timestamp(end))
+        todo += [(m.strftime('%Y-%m'), w, m.strftime('%d-%m-%Y'), b.strftime('%d-%m-%Y')) for w in urls]
+    rows, failed = [], []
+    for attempt in range(2):
+        failed = []
+        for month, what, a, b in todo:
+            payload = get(urls[what].format(a=a, b=b))
+            if payload is None:
+                failed.append((month, what, a, b))
+            else:
+                rows += parse[what](payload)
+            if pause:
+                time.sleep(pause)
+        if not failed or attempt == 1:
+            break
+        logger.info(f'  {len(failed)} month-requests refused; asking again in {retry_wait}s')
+        time.sleep(retry_wait)
+        todo = failed
     ev = pd.DataFrame(rows, columns=['symbol', 'isin', 'when', 'source']).drop_duplicates()
-    return ev, failed
+    return ev, [(month, what) for month, what, _, _ in failed]
+
+
+def current_list(out_dir, saved=SAVED_LIST, get=None):
+    """Today's NSE list; if NSE refuses the runner, the copy the momentum
+    engine saved (accepted while under 30 days old)."""
+    from ..listing import ListUnavailable, nse_equities
+    try:
+        return nse_equities(os.path.join(out_dir, 'nse_equity_list.json'), **({'get': get} if get else {}))
+    except ListUnavailable as e:
+        logger.warning(f'  {e}; using the momentum engine\'s saved list')
+        return nse_equities(saved, get=lambda url: None)
 
 
 def isin_map(get=None):
@@ -342,14 +367,13 @@ def event_study(F, et, a, b):
 # The study
 # ═════════════════════════════════════════════════════════════════════════════
 def run(out_dir, fetch=None, get_list=None, calendar=None, isins=None):
-    from ..listing import nse_equities
     from ..universe import INDEX_SYMBOL
 
     fetch = fetch or L1.gentle_fetch
     os.makedirs(out_dir, exist_ok=True)
     today = pd.Timestamp.today().normalize()
     end = (today + pd.Timedelta(days=1)).strftime('%Y-%m-%d')
-    listed, note = (get_list or (lambda: nse_equities(os.path.join(out_dir, 'nse_equity_list.json'))))()
+    listed, note = (get_list or (lambda: current_list(out_dir)))()
     listed = list(dict.fromkeys(listed))
     logger.info(f'results calendar {CAL_FROM.date()} to {today.date()}')
     ev, failed = (calendar or (lambda: fetch_calendar(CAL_FROM, today)))()
