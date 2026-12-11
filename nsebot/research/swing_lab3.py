@@ -639,37 +639,43 @@ def report(d, conf):
         md += [f"**Selected: {d['pick']['label']}.**" if d['pick'] else '**No survivor held across its neighbours.**', '']
 
     if conf is not None:
-        G, m = conf['G'], conf['m']
-        ok = not m['failed']
-        md += [f"## D · Confirmation: {d['pick']['label']}, {G.dates[conf['i']].date()} to {G.dates[conf['j']].date()}",
-               '', f"**{'PASS' if ok else 'FAIL'}** (H1-H5 = R1-R5, halves split {MID.date()})"
-               + ('' if ok else f": failed {', '.join(m['failed'])}") + '.', '', HEAD, '|' + '---|' * 19,
-               _row(d['pick']['label'], m, ', '.join(m['failed']) or 'passes'), '']
-        t = conf['trades']
-        if len(t):
-            md += ['| exit | trades | win | net ₹ | net / trade |', '|---|---|---|---|---|']
-            for why, x in sorted(t.groupby('exit_reason'), key=lambda kv: -len(kv[1])):
-                md.append(f"| {why} | {len(x)} | {_w((x['net_pnl'] > 0).mean())} | {x['net_pnl'].sum():+,.0f} | "
-                          f"{_pp(x['net_ret'].mean())} |")
-        curves = {'selected sleeve': conf['curve'], 'momentum ₹1.5L': conf['mom15'],
-                  'book: mom ₹1L + sleeve': HO._join(conf['mom10'], conf['curve'])}
-        md += ['', '| curve | CAGR | max DD | Sharpe | 21d median | 63d median | 63d p10 | 63d % up | 126d median |',
-               '|---|---|---|---|---|---|---|---|---|']
-        rr = {}
-        for k, eq in curves.items():
-            cs, x21, x63, x126 = curve_stats(eq), L1.rolling(eq, 21), L1.rolling(eq, 63), L1.rolling(eq, 126)
-            rr[k] = x63
-            md.append(f"| {k} | {_p(cs['cagr'])} | {_p(cs['maxdd'])} | {_f(cs['sharpe'])} | {_p(x21['med'])} | "
-                      f"{_p(x63['med'])} | {_p(x63['p10'])} | {_w(x63['pos'])} | {_p(x126['med'])} |")
-        a, b = rr['selected sleeve'], rr['momentum ₹1.5L']
-        beats = _ok(a['med']) and _ok(b['med']) and a['med'] > b['med'] and a['p10'] > b['p10']
-        md += ['', f"Short run (63-session median and 10th percentile both above momentum's): "
-                   f"**{'beats' if beats else 'does not beat'} momentum**.", '',
-               '| year (Jul-Jun) | sleeve | momentum ₹1.5L | book | sleeve trades | sleeve net ₹ |', '|---|---|---|---|---|---|']
-        for y in HO.years({'s': curves['selected sleeve'], 'm': curves['momentum ₹1.5L'],
-                           'b': curves['book: mom ₹1L + sleeve']}, t, G.dates[conf['j']]):
-            md.append(f"| {y['label']} | {_p(y['s'])} | {_p(y['m'])} | {_p(y['b'])} | {_n(y['n'])} | {y['net']:+,.0f} |")
+        md += confirmation(d['pick']['label'], conf, '## D')
     return '\n'.join(md)
+
+
+def confirmation(label, conf, head):
+    """The confirmation section: the gate, exits, curves against momentum, years."""
+    G, m = conf['G'], conf['m']
+    ok = not m['failed']
+    md = [f"{head} · Confirmation: {label}, {G.dates[conf['i']].date()} to {G.dates[conf['j']].date()}",
+          '', f"**{'PASS' if ok else 'FAIL'}** (H1-H5 = R1-R5, halves split {MID.date()})"
+          + ('' if ok else f": failed {', '.join(m['failed'])}") + '.', '', HEAD, '|' + '---|' * 19,
+          _row(label, m, ', '.join(m['failed']) or 'passes'), '']
+    t = conf['trades']
+    if len(t):
+        md += ['| exit | trades | win | net ₹ | net / trade |', '|---|---|---|---|---|']
+        for why, x in sorted(t.groupby('exit_reason'), key=lambda kv: -len(kv[1])):
+            md.append(f"| {why} | {len(x)} | {_w((x['net_pnl'] > 0).mean())} | {x['net_pnl'].sum():+,.0f} | "
+                      f"{_pp(x['net_ret'].mean())} |")
+    curves = {'selected sleeve': conf['curve'], 'momentum ₹1.5L': conf['mom15'],
+              'book: mom ₹1L + sleeve': HO._join(conf['mom10'], conf['curve'])}
+    md += ['', '| curve | CAGR | max DD | Sharpe | 21d median | 63d median | 63d p10 | 63d % up | 126d median |',
+           '|---|---|---|---|---|---|---|---|---|']
+    rr = {}
+    for k, eq in curves.items():
+        cs, x21, x63, x126 = curve_stats(eq), L1.rolling(eq, 21), L1.rolling(eq, 63), L1.rolling(eq, 126)
+        rr[k] = x63
+        md.append(f"| {k} | {_p(cs['cagr'])} | {_p(cs['maxdd'])} | {_f(cs['sharpe'])} | {_p(x21['med'])} | "
+                  f"{_p(x63['med'])} | {_p(x63['p10'])} | {_w(x63['pos'])} | {_p(x126['med'])} |")
+    a, b = rr['selected sleeve'], rr['momentum ₹1.5L']
+    beats = _ok(a['med']) and _ok(b['med']) and a['med'] > b['med'] and a['p10'] > b['p10']
+    md += ['', f"Short run (63-session median and 10th percentile both above momentum's): "
+               f"**{'beats' if beats else 'does not beat'} momentum**.", '',
+           '| year (Jul-Jun) | sleeve | momentum ₹1.5L | book | sleeve trades | sleeve net ₹ |', '|---|---|---|---|---|---|']
+    for y in HO.years({'s': curves['selected sleeve'], 'm': curves['momentum ₹1.5L'],
+                       'b': curves['book: mom ₹1L + sleeve']}, t, G.dates[conf['j']]):
+        md.append(f"| {y['label']} | {_p(y['s'])} | {_p(y['m'])} | {_p(y['b'])} | {_n(y['n'])} | {y['net']:+,.0f} |")
+    return md
 
 
 def _ok(x):
