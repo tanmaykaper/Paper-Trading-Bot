@@ -86,7 +86,8 @@ study): rolling 21/63/126-session returns — median, 10th percentile, share
 positive — against the momentum sleeve (B4 on ₹1,00,000, the live design).
 
 Known limits: delisted companies are missing (flatters every long rule);
-today's NSE list; the sector cap (2 per sector) is not modelled because most
+today's NSE list, cut to companies whose NSE listing date is on or before
+30 Jun 2022 (a later listing has no bars in the window); the sector cap (2 per sector) is not modelled because most
 names are outside the sector map; ATR and EMAs run over the panel calendar
 (a suspended day carries the last value), a little off the live per-symbol
 series; the event study winsorises per-event excess returns at ±50% against
@@ -109,7 +110,7 @@ from ..costs import DEFAULT_CHARGES
 from ..universe import SWING_UNIVERSE
 from .diagnosis import adjusted, ca_events, rotate
 from .experiments import Panel, locked_bars
-from .phase5 import FETCH_START, fetch_range
+from .phase5 import FETCH_START
 from .phase5b import MIN_RESOLVED, ever_eligible
 from .swing_wf import curve_stats
 
@@ -136,6 +137,7 @@ MIN_TRADES, MIN_HALF, MIN_T, MAX_DD, PLATEAU = 100, 30, 2.0, 0.25, 0.75
 MIN_JUDGE = 30
 MIN_SCORED = 200                      # simulations start once this many names have a 12-1 score
 REFETCH_PASSES, REFETCH_WAIT_S = 3, 60
+FETCH_CHUNK, FETCH_PAUSE_S = 10, 2.0
 
 FAMILIES = ('S5', 'S4B', 'BO', 'LBO', 'LPB', 'LS5', 'H52', 'GAP', 'LVC')
 USES_LEAD = {'LBO', 'LPB', 'LS5', 'LVC'}
@@ -600,6 +602,59 @@ def build(raw, index_df):
     return Lab(P, Q)
 
 
+def gentle_fetch(symbols, start, end, chunk=FETCH_CHUNK, pause_s=FETCH_PAUSE_S):
+    """phase5.fetch_range, but one ticker at a time in small batches with a
+    pause: forty parallel requests a batch is what Yahoo rate-limited."""
+    import yfinance as yf
+
+    from ..data import YahooProvider, sanitize, to_yahoo
+    prov, out = YahooProvider(), {}
+    symbols = list(dict.fromkeys(symbols))
+    for i in range(0, len(symbols), chunk):
+        tickers = [to_yahoo(s) for s in symbols[i:i + chunk]]
+        raw = prov._with_retry(
+            lambda: yf.download(tickers=tickers, start=start, end=end, interval='1d', group_by='ticker',
+                                auto_adjust=True, threads=False, progress=False),
+            what=f'batch {i // chunk + 1}')
+        for sym, frame in YahooProvider._split(raw, tickers).items():
+            clean = sanitize(frame, is_index=sym.startswith('^'))
+            if clean is not None:
+                out[sym] = clean
+        _time.sleep(pause_s)
+    return out
+
+
+def listed_by(text, cutoff, series=('EQ', 'BE', 'BZ')):
+    """Symbols in EQUITY_L.csv `text` listed on or before `cutoff` (a symbol
+    whose date cannot be read is kept). None if the text is not the list."""
+    import io
+    try:
+        df = pd.read_csv(io.StringIO(text))
+    except Exception:
+        return None
+    df.columns = [str(c).strip().upper() for c in df.columns]
+    if 'SYMBOL' not in df.columns or 'SERIES' not in df.columns:
+        return None
+    df = df[df['SERIES'].astype(str).str.strip().isin(series)]
+    if 'DATE OF LISTING' in df.columns:
+        when = pd.to_datetime(df['DATE OF LISTING'].astype(str).str.strip(), format='%d-%b-%Y', errors='coerce')
+        df = df[when.isna() | (when <= cutoff)]
+    return sorted({str(x).strip() for x in df['SYMBOL'].dropna() if str(x).strip()})
+
+
+def dated_list(out_dir):
+    """(symbols listed by DISCOVERY_END, note): a company listed later has no
+    bars in the window, so it is neither fetched nor counted as missing."""
+    from ..listing import MIN_SYMBOLS, SOURCES, _get_text, nse_equities
+    for url in SOURCES:
+        text = _get_text(url)
+        syms = listed_by(text, DISCOVERY_END) if text else None
+        if syms and len(syms) >= MIN_SYMBOLS:
+            return syms, f'NSE EQUITY_L, listed by {DISCOVERY_END.date()} ({len(syms)} symbols, EQ/BE/BZ)'
+    syms, note = nse_equities(os.path.join(out_dir, 'nse_equity_list.json'))
+    return syms, note + ' — listing dates unavailable, so later listings count as missing'
+
+
 def patient(fetch, symbols, start, end, passes=REFETCH_PASSES, wait_s=REFETCH_WAIT_S):
     """fetch(), then re-ask for whatever is missing after a growing pause.
     yfinance logs a rate-limited ticker and returns without it instead of
@@ -628,19 +683,18 @@ def evaluate(F, spec, ex, filt, exclude, stress=True):
 
 
 def run(out_dir, fetch=None, get_list=None, primary=None):
-    from ..listing import nse_equities
     from ..universe import INDEX_SYMBOL
 
-    fetch = fetch or fetch_range
+    fetch = fetch or gentle_fetch
     primary = list(primary or SWING_UNIVERSE)
     os.makedirs(out_dir, exist_ok=True)
     end = (DISCOVERY_END + pd.Timedelta(days=1)).strftime('%Y-%m-%d')
-    symbols, note = (get_list or (lambda: nse_equities(os.path.join(out_dir, 'nse_equity_list.json'))))()
-    symbols = list(dict.fromkeys(list(symbols) + primary))
+    listed, note = (get_list or (lambda: dated_list(out_dir)))()
+    symbols = list(dict.fromkeys(list(listed) + primary))
     logger.info(f'fetching {len(symbols)} symbols, {FETCH_START} to {end} (discovery only)')
     raw = patient(fetch, symbols, FETCH_START, end)
     index_df = patient(fetch, [INDEX_SYMBOL], FETCH_START, end)[INDEX_SYMBOL]
-    resolved = len(raw) / max(len(symbols), 1)
+    resolved = sum(1 for x in listed if x in raw) / max(len(listed), 1)
     core = sum(1 for x in primary if x in raw) / max(len(primary), 1)
     F = build(raw, index_df)
     assert F.dates[-1] <= DISCOVERY_END, 'holdout data leaked into discovery'
@@ -705,7 +759,7 @@ def run(out_dir, fetch=None, get_list=None, primary=None):
             pick = g
             break
 
-    md = report(F, note, resolved, core, len(symbols), ev, grid, refs, survivors, tried, pick, mom_eq, mom15_eq)
+    md = report(F, note, resolved, core, len(listed), ev, grid, refs, survivors, tried, pick, mom_eq, mom15_eq)
     _save(out_dir, md, grid, pick)
     return md
 
@@ -718,8 +772,8 @@ def report(F, note, resolved, core, n_listed, ev, grid, refs, survivors, tried, 
     hurdle = {v: (DEFAULT_CHARGES.cnc(v, v) / v + 2 * SLIP_BPS / 1e4) for v in (7_000, 10_000)}
     md = ['# Swing lab — why S5 loses, and which swing design has an edge (DISCOVERY ONLY)', '',
           f'**Pre-registered** (module docstring, committed before this run). Universe list: {note}; '
-          f'{resolved:.0%} of {n_listed} listed symbols returned data (companies listed after the window have '
-          f'none), {core:.0%} of the live 260-name swing list. Panel: {len(F.symbols)} ever-liquid '
+          f'{resolved:.0%} of {n_listed} listed symbols returned data, {core:.0%} of the live 260-name swing '
+          f'list (which includes later listings). Panel: {len(F.symbols)} ever-liquid '
           f'names. Window {d0} → {d1}; halves split at {HALF.date()}. Data after {DISCOVERY_END.date()} was '
           'never fetched. Costs: Zerodha CNC charges on every fill + 5 bps slippage a side. A round trip '
           f'costs {hurdle[7_000]:.2%} of a ₹7,000 position and {hurdle[10_000]:.2%} of a ₹10,000 one '

@@ -171,3 +171,14 @@ def test_a_symbol_with_no_bars_in_the_window_costs_only_the_retries():
         return {s: 1 for s in symbols if s != 'NEWIPO'}
     got = lab.patient(never, ['A', 'NEWIPO'], '2016-07-01', '2022-07-01', passes=2, wait_s=0)
     assert set(got) == {'A'} and calls == [['A', 'NEWIPO'], ['NEWIPO'], ['NEWIPO']]
+
+
+def test_the_symbol_list_stops_at_the_discovery_end():
+    text = ('SYMBOL,NAME OF COMPANY, SERIES, DATE OF LISTING, PAID UP VALUE\n'
+            'OLDCO,Old Co,EQ,06-OCT-2008,10\n'
+            'EDGE,Edge Co,BE,30-JUN-2022,10\n'
+            'NEWCO,New Co,EQ,01-JUL-2022,10\n'
+            'NODATE,No Date Co,EQ,,10\n'
+            'BOND,Some Bond,N1,06-OCT-2008,10\n')
+    assert lab.listed_by(text, lab.DISCOVERY_END) == ['EDGE', 'NODATE', 'OLDCO']
+    assert lab.listed_by('<html>blocked</html>', lab.DISCOVERY_END) is None
