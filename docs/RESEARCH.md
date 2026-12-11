@@ -494,6 +494,24 @@ Pre-registered in `nsebot/research/swing_wf.py` and committed before the run; de
   - Momentum ₹1L + L1 ₹50k: 40.0% CAGR, −28.8% DD, Sharpe 1.60, against momentum alone at 46.0%, −33.2%, 1.51.
 - **1.5% risk did worse** (+10.6% CAGR). The 5% total-risk cap leaves room for about three positions at that size.
 
+## Round 15: the published swing-trader setups (run 48813859936)
+
+`nsebot/research/swing_lab3.py`, committed before it ran. Kullamägi breakouts and episodic pivots, Minervini's trend template + VCP, Raschke's Holy Grail, Connors' RSI-2 and Bonde's momentum bursts, built from their published rules. Each was paired with the traders' management (half sold on day 3, breakeven stop, EMA-10/20 trail) or a plain 30-session hold: 32 configurations. Discovery Jul 2017 – Jun 2022, then the selected design alone on Jul 2022 – Dec 2026. Details in [`docs/SWING_REVIVAL.md`](SWING_REVIVAL.md) §8.
+
+- **Gap-ups and bursts reverse.** Episodic pivots trailed the market by 4.2% over 40 sessions; momentum bursts by 0.25%.
+- **RSI-2's bounce is real but smaller than a round trip.** It won 58% of trades and still lost 0.14–0.19% a trade.
+- **The traders' profit-taking cuts the winners.** VCP's average winner fell from 2.3R to about 1R.
+- **Selected: VCP, 30-session hold, market filter.** 189 trades, +4.24% a trade (t 2.86), every neighbour positive.
+- **Confirmation: FAIL** (t 1.32; second half −₹1,367). 163 trades, +1.60% a trade, CAGR +7.4%. It earned in 2022–24 and stalled after, like L1.
+
+## Round 16: concentrated leader rotation under the swing risk rules (run 48818780499)
+
+`nsebot/research/swing_lab4.py`, committed before it ran. Five of the top-ranked names (3-month, 6-month, or 1/3/6-month composite strength), rotated weekly, each sold when it leaves the top 15. Every position has an ATR stop and is sized to 1.5% risk, at most 20% of the sleeve: 9 configurations.
+
+- **Nothing passed.** Every design fell 32–50% and none reached t 2.
+- The best, a 6-month rank with a 2.5 ATR stop, made +36.5% a year against momentum's +32.5% on the same window. But it fell 40.8%, and its median quarter was +4.0% against momentum's +7.5%.
+- Stops on these names barely cut the drawdown (most sit at the 10% cap). Chandelier trails cut the winners.
+
 ## What the evidence supports
 
 1. **Swing: S4b dip reversion is not proven, and round 5 points negative.**
@@ -532,3 +550,7 @@ Pre-registered in `nsebot/research/swing_wf.py` and committed before the run; de
    - It passed a sealed holdout, but made almost nothing after mid-2024 and earns a fraction of momentum's short-run return.
    - It replaces S5 in the shadow sleeve (paper, ₹50,000 notional).
    - Capital waits for ≥ 40 forward trades with a positive mean, and then the owner's decision.
+12. **The published trader setups and faster leader rotations don't beat momentum here (rounds 15–16).**
+   - 101 swing configurations across four rounds. What earns is the strongest stocks (6–12-month relative strength), bought only while the market is above its 50-day average and held for weeks.
+   - Early profit-taking, gap and burst chasing, oversold bounces and fast rotation all cost money after charges.
+   - That is the momentum engine's design. A swing sleeve built the same way makes money, but less, because 1%-risk sizing keeps part of it in cash.

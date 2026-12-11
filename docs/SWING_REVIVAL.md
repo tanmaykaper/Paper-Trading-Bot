@@ -21,6 +21,12 @@ evidence says, and what is left for the owner to decide.
   momentum's short-run returns. It only has shallower bad quarters.
 - **L1 now runs in shadow on paper.** Capital is the owner's decision
   (section 5).
+- **Rounds 3–4 tested the published trader setups and a concentrated
+  leader rotation** (41 more configurations, section 8). The one design
+  selected, Minervini's VCP held 30 sessions, failed its 2022–26
+  confirmation, and no rotation passed. All four rounds point the same
+  way: the edge is in the strongest stocks, held for weeks, and the
+  momentum engine already trades that.
 
 ---
 
@@ -394,3 +400,98 @@ risk rules. The reason is structural:
   each session. Until now only the momentum rebalance did that.
 - Sentiment keeps its confluence/veto role and keeps building the dated log.
 - Nothing is in the book, and no money moves.
+
+## 8 · The traders' methods, and concentrated leader rotation (rounds 3–4, 11 Dec 2026)
+
+The owner rejected "swing doesn't beat momentum" as an answer and asked for
+what working swing traders actually do, built and tested properly. Two
+more labs, each committed before it ran, on the same data (all 2,648 NSE
+symbols, 100% returned; discovery Jul 2017 – Jun 2022, confirmation of the
+selected design only on Jul 2022 – Dec 2026), Zerodha charges on every
+sale, 5 bps slippage a side.
+
+**Round 3 (`swing_lab3.py`, run 48813859936): the published setups, built
+exactly.**
+- The setups: Kullamägi breakouts and episodic pivots, Minervini's trend
+  template + VCP, Raschke's Holy Grail, Connors' RSI-2 and Bonde's
+  momentum bursts.
+- The management: sell half into strength on day 3, move the stop to
+  breakeven, and trail the rest on EMA-10/20.
+- Compared against a plain 30-session hold.
+- 32 configurations.
+
+What each setup does next (excess over the equal-weight market, discovery):
+
+| setup | events | 10 sessions | 40 sessions | t (20 sessions) |
+|---|---|---|---|---|
+| VCP (trend template + contraction breakout) | 1,766 | +0.83% | +2.93% | 3.9 |
+| leader pullback (L1's entry) | 4,674 | +0.42% | +1.22% | 3.1 |
+| RSI-2 under 5, above the 200-day | 14,102 | +0.45% | +0.73% | 4.1 |
+| Kullamägi breakout | 178 | +0.48% | +0.40% | 0.5 |
+| Holy Grail | 1,930 | −0.59% | −0.08% | −1.5 |
+| momentum burst (+4% day) | 12,675 | −0.34% | −0.25% | −2.0 |
+| episodic pivot (gap ≥ 8%, ≥ 3× volume) | 63 | −4.09% | −4.20% | −1.5 |
+
+- **Gap-ups and bursts reverse on NSE.** Episodic-pivot trades lost 4.6–6.5%
+  each.
+- **RSI-2 has a real bounce, but it is smaller than the cost of a round
+  trip.** It won 58% of trades and still lost 0.14–0.19% a trade.
+- **The traders' profit-taking hurts here.** Selling half on day 3 and
+  trailing on EMA-10/20 cut VCP's average winner from 2.3R to 0.9–1.2R.
+  Its mean fell from +4.2% to +1.1–1.4% a trade.
+- **Selected: VCP, plain 30-session hold, market filter.**
+  - 189 trades, +4.24% a trade (t 2.86), sleeve CAGR +18.3%, max DD −20.7%.
+  - Every neighbour stayed positive.
+- **Confirmation: FAIL** (R2 t 1.32, R3 second half −₹1,367).
+  - 163 trades, +1.60% a trade, CAGR +7.4%, max DD −21.4%.
+  - Years: 2022–23 +17.4%, 2023–24 +17.0%, 2024–25 −3.5%, 2025–26 +6.1%.
+  - Like L1, it earned in 2022–24 and stalled after.
+
+**Round 4 (`swing_lab4.py`, run 48818780499): concentrated leader rotation
+with stops.**
+- Five of the top-ranked names, rotated weekly, each sold when it leaves
+  the top 15.
+- Ranked by 3-month return, 6-month return, or the traders' 1/3/6-month
+  composite.
+- Each position has an ATR stop and is sized to 1.5% risk, at most 20% of
+  the sleeve.
+- 9 configurations.
+
+| design | trades | net / trade | t | CAGR | max DD | 3m median | 3m p10 |
+|---|---|---|---|---|---|---|---|
+| 6-month rank, 2.5 ATR stop | 163 | +9.31% | 1.71 | +36.5% | −40.8% | +4.0% | −12.4% |
+| 3-month rank, 2.5 ATR stop | 230 | +3.46% | 1.23 | +16.3% | −41.6% | −0.7% | −14.9% |
+| composite rank, 2.5 ATR stop | 314 | +1.62% | 0.92 | +9.6% | −49.6% | −3.4% | −13.3% |
+| any rank, chandelier trail | 248–348 | −0.16% to +2.24% | — | −3.7% to +13.5% | −32% to −48% | — | — |
+| round 1's 3-month rotation, no stops | 182 | +6.52% | 1.80 | +38.5% | −45.9% | +5.9% | −16.1% |
+| momentum ₹1.5L (B4) | — | — | — | +32.5% | −48.6% | +7.5% | −17.7% |
+
+- **Nothing passed.** Every design fell 32–50% (R5 allows 25%), and none
+  reached t 2.
+- Stops barely change a leader's drawdown. A 2.5 or 3.5 ATR stop on these
+  names mostly sits at the 10% cap, and the losses come from many stops in
+  a row in a falling market.
+- Trailing them cuts the winners.
+- **No configuration reached momentum's typical quarter.** The 6-month
+  rank earned more a year than momentum (+36.5% vs +32.5%), but its median
+  quarter was weaker (+4.0% vs +7.5%).
+- No confirmation was run.
+
+**What four rounds (101 configurations) say works, and what does not.**
+
+| question | answer from the data |
+|---|---|
+| which stocks | the strongest by 6–12-month relative strength; setups outside them lose |
+| when | only while the equal-weight market is above its 50-session average |
+| how long | weeks, not days: the edge grows from +0.8% a trade at 10 sessions to +3–4% at 30 |
+| profit-taking | none early: partial sales and tight trails cut the winners that pay for the losers |
+| what loses | gap chasing, burst chasing, oversold bounces, short-term winners, fast rotation |
+| costs | ~0.5% a round trip, so a design must earn well over that per trade |
+
+That is the momentum engine's design. It owns the top ten by 12-1
+strength, holds them for weeks, and pays costs only on rank changes. A swing
+sleeve built on the same principles (L1, VCP) makes money, but less,
+because sizing each trade to 1% risk keeps part of it in cash.
+
+**Changes:** none to the live engine. L1 stays the shadow sleeve; the two
+labs are research only.
