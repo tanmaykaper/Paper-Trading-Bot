@@ -57,6 +57,110 @@ class ReversionSignalConfig:
 
 
 @dataclass
+class PullbackSignalConfig:
+    """S5 — CNC pullback-reversal inside a long-term uptrend (Dec 2026).
+
+    The swing sleeve's revival design: trend, a recent sharp pullback, then a
+    reversal bar on expanding volume, held 2-10 sessions under an ATR stop,
+    a breakeven + chandelier profit lock and a dead-trade exit. Every value
+    below was fixed BEFORE any result on it was seen (pre-registered in
+    nsebot/research/swing_wf.py) and is taken from a value this repository
+    already used for a related rule, not fitted:
+
+      trend_ema, drop_lookback, drop_pct   S4b's (ReversionSignalConfig)
+      trigger_rvol, stop_atr_mult,
+      min/max_stop_pct                      the breakout engine's (SwingSignalConfig)
+      strong_rvol                           the breakout engine's breakout_rvol
+      setup_window                          one trading week
+
+    Changing one invalidates the walk-forward evidence for this design.
+    """
+    min_bars: int = 200
+    min_price: float = 50.0
+    min_turnover_inr: float = 5.0e7          # ₹5 cr median daily value
+    trend_ema: int = 200                     # long-term uptrend: close > EMA-200
+    mid_ema: int = 50                        # quality point: EMA-50 > EMA-200
+    drop_lookback: int = 3                   # pullback: a 3-session fall...
+    drop_pct: float = 0.08                   # ...of 8% or more...
+    setup_window: int = 5                    # ...completed within the last 5 sessions
+    trigger_rvol: float = 1.2                # trigger: close > yesterday's high on >= 1.2x volume
+    rvol_window: int = 20
+    strong_rvol: float = 1.5                 # quality point: volume expansion >= 1.5x
+    strong_clv: float = 0.5                  # quality point: closed in the top quarter of its range
+    atr_period: int = 14
+    stop_atr_mult: float = 2.5               # initial stop: 2.5 x ATR(14) below the signal close...
+    min_stop_pct: float = 0.025              # ...never closer than 2.5%...
+    max_stop_pct: float = 0.10               # ...nor further than 10%
+
+
+@dataclass
+class SentimentConfig:
+    """News sentiment: a confluence and veto input, never a trigger or a size.
+
+    The provider returns a SentimentReading (score, confidence, veto flag,
+    status) and nothing else; conviction tiers are computed from it by
+    deterministic code (nsebot/risk/conviction.py). Any failure — timeout,
+    rate limit, parse error, no news — is a NEUTRAL reading: no boost, no
+    penalty, no veto, never an exception into the engine.
+    """
+    enabled: bool = True
+    lookback_days: int = 5                   # headlines older than this are ignored
+    half_life_days: float = 2.0              # recency decay (legacy engine's value)
+    shrinkage_k: float = 3.0                 # n/(n+k) shrinkage toward neutral (legacy value)
+    request_timeout_s: float = 6.0           # per HTTP request
+    run_budget_s: float = 90.0               # all sentiment work in one run; the rest go neutral
+    max_symbols: int = 15                    # candidates + holdings scored per run
+    # Hard veto (absolute thresholds, legacy engine's values): any one is enough.
+    veto_tone: float = -0.35                 # shrunk tone at or below this...
+    veto_min_confidence: float = 0.35        # ...with at least this confidence
+    veto_min_litigious: int = 2              # or >= 2 recent litigious/regulatory headlines
+    veto_min_negative: int = 3               # or >= 3 recent strongly negative headlines
+    veto_recency_days: float = 3.0           # "recent" for the counts above
+    # Confluence: a reading moves the technical grade one notch, never more.
+    confirm_min_score: float = 0.10          # >= this tone with enough confidence: one notch up
+    adverse_max_score: float = -0.10         # <= this tone with enough confidence: one notch down
+    min_confidence: float = 0.35             # confidence needed for either nudge
+
+
+@dataclass
+class GovernorConfig:
+    """Book-level capital preservation (nsebot/risk/governor.py).
+
+    Absolute rupee levels against the money put in, not a trailing peak:
+      NORMAL    equity >= floor
+      RECOVERY  equity < floor: per-trade risk x recovery_risk_mult, A+
+                setups only, tighter trails, for at most recovery_cycles
+                completed cycles of cycle_sessions sessions each
+      KILLED    still below the floor when the window runs out, or equity
+                <= hard floor at any time: no new entries in the sleeves
+                listed in kill_halts; exits keep running; latched until a
+                human deletes the latch file
+    cycle_sessions = 5 is the momentum book's rebalance period, so 3 cycles
+    is 15 sessions (three trading weeks).
+    """
+    initial_capital: float = 150_000.0
+    floor_capital: float = 140_000.0
+    hard_floor_capital: float = 132_000.0    # -12% from the money put in
+    cycle_sessions: int = 5
+    recovery_cycles: int = 3
+    recovery_risk_mult: float = 0.5          # never above 1: losses cut risk, never raise it
+    normal_min_tier: str = 'B'
+    recovery_min_tier: str = 'A+'
+    whipsaw_sessions: int = 5                # a re-breach this soon after recovering continues
+                                             # the old window instead of opening a fresh one
+    kill_halts: tuple = ('swing', 'momentum')
+    latch_file: str = 'GOVERNOR_KILLED'
+
+    def __post_init__(self):
+        if not (0 < self.hard_floor_capital < self.floor_capital <= self.initial_capital):
+            raise ValueError('governor levels must satisfy 0 < hard floor < floor <= initial capital')
+        if not (0.0 < self.recovery_risk_mult <= 1.0):
+            raise ValueError('recovery_risk_mult must be in (0, 1]: a drawdown may only cut risk')
+        if self.cycle_sessions < 1 or self.recovery_cycles < 1:
+            raise ValueError('cycle_sessions and recovery_cycles must be >= 1')
+
+
+@dataclass
 class MomentumConfig:
     """CNC cross-sectional momentum over every NSE-listed stock: design B4.
 
@@ -152,7 +256,12 @@ class SizingConfig:
     max_adv_participation: float = 0.01      # notional <= 1% of median daily traded value
     max_portfolio_heat_pct: float = 0.12     # sum of open risk across positions
     max_per_sector: int = 2
-    sizing_mode: str = 'risk'                # 'risk' (Kelly) | 'notional'
+    sizing_mode: str = 'risk'                # 'risk' (Kelly) | 'notional' | 'fixed_risk'
+    base_risk_pct: float = 0.010             # fixed_risk mode: share of equity risked per trade
+                                             # before governor / breaker multipliers (<= 1.5%)
+    max_cost_r: float = 0.0                  # fixed_risk mode: skip a trade whose round-trip costs
+                                             # exceed this many R (0 = no check)
+    cost_slippage_bps: float = 5.0           # ...slippage per leg assumed in that estimate
     target_notional_pct: float = 0.20        # notional mode: share of equity per position
     min_notional_inr: float = 0.0            # skip (never shrink) below this; 0 = no floor
     lift_to_floor: bool = False              # notional mode: when equity x target_notional_pct has
@@ -268,10 +377,69 @@ def intraday_breakers():
                          max_trades_per_day=6, reduced_max_sessions=2)
 
 
+MAX_RISK_PCT = 0.015                         # no sizing mode may risk more than 1.5% of equity
+
+
+def swing_pullback_sizing():
+    # S5: fixed fractional risk. 1.0% of sleeve equity per trade (the low end
+    # of the 1.0-1.5% band), scaled down — never up — by the governor and the
+    # loss-streak breaker. 5 slots, 2 per sector, total open risk 5% (= 5 x
+    # 1%), at most 30% of the sleeve in one name, 1% of the stock's daily
+    # value. No rupee floor: a trade whose round-trip charges and slippage
+    # would exceed 0.15R is skipped instead (the dead intraday sleeve paid
+    # 0.19R a trade; costs must stay well under that). Kelly is still reported
+    # as an edge monitor, never used for size.
+    return SizingConfig(prior_win_rate=0.64, prior_payoff=0.89, kelly_fraction=0.5,
+                        risk_floor_pct=0.0, risk_cap_pct=MAX_RISK_PCT, max_positions=5,
+                        max_position_pct=0.30, leverage=1.0, max_portfolio_heat_pct=0.05,
+                        max_per_sector=2, sizing_mode='fixed_risk', base_risk_pct=0.010,
+                        max_cost_r=0.15, cost_slippage_bps=5.0, min_notional_inr=0.0,
+                        lift_to_floor=False, use_regime_size=False)
+
+
+def swing_pullback_exits():
+    # S5 exits, pre-registered: the 2.5 x ATR initial stop comes with the
+    # signal; breakeven (after costs) once +1R; then a chandelier 3 x ATR from
+    # the best high, 2 x ATR once +2R (a profit lock); a dead trade still
+    # under +0.5R after 5 sessions is closed; nothing is held past 10.
+    return ExitConfig(breakeven_at_r=1.0, trail_atr_mult=3.0, trail_tight_after_r=2.0,
+                      trail_tight_atr_mult=2.0, stagnation_bars=5, stagnation_min_r=0.5,
+                      max_hold_bars=10, exit_above_ema=0)
+
+
+def tightened(exits, atr_factor=2.0 / 3.0, r_factor=0.5):
+    """The same exits, tighter: every chandelier distance (in ATR) scaled by
+    `atr_factor` and every profit trigger (in R) by `r_factor`. S5 becomes
+    breakeven at +0.5R, trail 2 x ATR, 1.33 x ATR once +1R. Used in governor
+    recovery mode and on a held name with adverse news. The exit engine only
+    ever ratchets a stop toward the trade, so switching can never loosen one."""
+    if not (0.0 < atr_factor <= 1.0 and 0.0 < r_factor <= 1.0):
+        raise ValueError('tightening factors must be in (0, 1]')
+    from dataclasses import replace
+    return replace(exits, breakeven_at_r=exits.breakeven_at_r * r_factor,
+                   trail_atr_mult=exits.trail_atr_mult * atr_factor,
+                   trail_tight_after_r=exits.trail_tight_after_r * r_factor,
+                   trail_tight_atr_mult=exits.trail_tight_atr_mult * atr_factor)
+
+
+def swing_pullback_breakers():
+    # Rule: a losing streak may only reduce risk. 3 losses in a row halve the
+    # size until the next winner or 5 sessions, whichever comes first (the
+    # clock expiry is what keeps this from deadlocking the book, RESEARCH
+    # round 3). No cooldown halt. Daily loss limit 5%, 25% sleeve drawdown
+    # latch and the kill file stay as before.
+    return BreakerConfig(max_consecutive_losses=3, loss_cooldown_sessions=0, resume_size_mult=0.5,
+                         reduced_max_sessions=5, daily_loss_limit_pct=0.05, max_drawdown_pct=0.25)
+
+
 @dataclass
 class BotConfig:
     swing: SwingSignalConfig = field(default_factory=SwingSignalConfig)
     reversion: ReversionSignalConfig = field(default_factory=ReversionSignalConfig)
+    pullback: PullbackSignalConfig = field(default_factory=PullbackSignalConfig)
+    sentiment: SentimentConfig = field(default_factory=SentimentConfig)
+    governor: GovernorConfig = field(default_factory=GovernorConfig)
+    swing_strategy: str = 'reversion'        # 'reversion' (S4b, as researched) | 'pullback' (S5)
     momentum: MomentumConfig = field(default_factory=MomentumConfig)
     intraday: IntradaySignalConfig = field(default_factory=IntradaySignalConfig)
     regime: RegimeConfig = field(default_factory=RegimeConfig)
@@ -285,3 +453,13 @@ class BotConfig:
 
     def to_dict(self):
         return asdict(self)
+
+
+def swing_pullback_config(base=None):
+    """The swing sleeve as it runs from Dec 2026: S5 pullback-reversal with
+    fixed-fractional sizing, trailing exits and the loss-streak de-risk.
+    BotConfig()'s own swing defaults stay S4b's, the values research rounds
+    2-5 measured, so those results remain reproducible."""
+    from dataclasses import replace
+    return replace(base or BotConfig(), swing_strategy='pullback', swing_sizing=swing_pullback_sizing(),
+                   swing_exits=swing_pullback_exits(), swing_breakers=swing_pullback_breakers())

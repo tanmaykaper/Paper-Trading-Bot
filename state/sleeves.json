@@ -1,8 +1,9 @@
 {
- "_about": "Which sleeves trade. active: trades as designed. retired: no new entries, open positions run to their exits, and once flat its cash moves to the sleeve in sweep_to on that sleeve's next run. See nsebot/sleeves.py and docs/DIAGNOSIS.md.",
+ "_about": "Which sleeves trade. active: trades book capital. shadow: runs its engine end to end on a notional ledger in state/shadow/<mode>/ (paper only, not part of the book, nothing moves). retired: no new entries, open positions run to their exits, and once flat its cash moves to the sleeve in sweep_to on that sleeve's next run. _allocation is the target split of the book once a shadow sleeve is promoted; promotion is a human edit after the walk-forward gate and the shadow record pass. See nsebot/sleeves.py and docs/SWING_REVIVAL.md.",
+ "_allocation": {"momentum": 0.6667, "swing": 0.3333},
  "momentum": {"status": "active"},
- "swing": {"status": "retired", "since": "2026-11-03", "sweep_to": "momentum",
-           "why": "S4b dip reversion failed on untouched 2018-20 data and its full-engine backtest makes +2.9% a year, less than its idle cash would earn; the owner chose growth (docs/DIAGNOSIS.md)"},
+ "swing": {"status": "shadow", "since": "2026-12-11", "capital": 50000,
+           "why": "S5 pullback-reversal with sentiment confluence and the risk governor, on notional capital until the pre-registered walk-forward gate and a forward shadow record both pass (docs/SWING_REVIVAL.md). Retired 2026-11-03 as S4b dip reversion (docs/DIAGNOSIS.md); its real ledger stays in state/swing/."},
  "intraday": {"status": "retired", "since": "2026-11-03", "sweep_to": "momentum",
               "why": "no edge: 55 live trades net -0.30R each after costs, and no research variant was ever net-positive (docs/DIAGNOSIS.md section 2.2)"}
 }

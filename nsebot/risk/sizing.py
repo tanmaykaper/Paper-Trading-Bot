@@ -32,6 +32,15 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..config import MAX_RISK_PCT
+from ..costs import DEFAULT_CHARGES
+
+
+def round_trip_cost(notional, slippage_bps=5.0, charges=DEFAULT_CHARGES):
+    """Zerodha CNC charges for buying and selling `notional` (STT both legs,
+    stamp, exchange, SEBI, GST, the DP charge) plus slippage on both legs."""
+    return charges.cnc(notional, notional) + 2.0 * notional * float(slippage_bps) / 1e4
+
 
 @dataclass
 class EdgeEstimate:
@@ -88,17 +97,28 @@ class SizeDecision:
 
 
 def size_position(cfg, *, equity, cash, entry, stop, edge, regime_mult=1.0, breaker_mult=1.0,
-                  median_turnover=None, heat_room=None, lot_size=1):
+                  median_turnover=None, heat_room=None, lot_size=1, governor_mult=1.0):
     """Shares to trade. Every input in rupees; `lot_size` rounds down to the
-    exchange's market lot (1 for NSE cash equity)."""
+    exchange's market lot (1 for NSE cash equity). `governor_mult` comes from
+    the RiskGovernor (1.0 normal, 0.5 recovery, 0 killed) and, like every
+    other multiplier here, may only shrink a position."""
     risk_ps = abs(float(entry) - float(stop))
     if equity <= 0 or entry <= 0 or risk_ps <= 0:
         return SizeDecision(0, 0.0, 0.0, 0.0, 'invalid', 'non-positive equity, price or stop distance')
+    mults = (float(regime_mult), float(breaker_mult), float(governor_mult))
+    if any(not (0.0 <= m <= 1.0) for m in mults):
+        raise ValueError(f'size multipliers must be in [0, 1] (no sizing up after losses): {mults}')
 
-    scale = float(regime_mult) * float(breaker_mult)
-    if getattr(cfg, 'sizing_mode', 'risk') == 'notional':
+    scale = mults[0] * mults[1] * mults[2]
+    mode = getattr(cfg, 'sizing_mode', 'risk')
+    if mode == 'notional':
         caps = {'target notional': equity * cfg.target_notional_pct * scale / entry,
                 'risk cap': equity * cfg.risk_cap_pct / risk_ps}
+    elif mode == 'fixed_risk':
+        base = float(cfg.base_risk_pct)
+        if not (0.0 < base <= MAX_RISK_PCT):
+            raise ValueError(f'base_risk_pct {base} outside (0, {MAX_RISK_PCT}]')
+        caps = {'fixed risk': equity * base * scale / risk_ps}
     else:
         caps = {'kelly risk': equity * risk_fraction(cfg, edge) * scale / risk_ps}
     caps.update({'buying power': max(cash, 0.0) * cfg.leverage / entry,
@@ -120,8 +140,16 @@ def size_position(cfg, *, equity, cash, entry, stop, edge, regime_mult=1.0, brea
             # Skip, never shrink: below the floor the flat charges eat the edge.
             return SizeDecision(0, 0.0, 0.0, 0.0, 'below minimum notional',
                                 f'₹{qty * entry:,.0f} < ₹{floor:,.0f} floor (binding: {binding})')
+    max_cost_r = float(getattr(cfg, 'max_cost_r', 0.0) or 0.0)
+    if mode == 'fixed_risk' and max_cost_r > 0 and qty >= 1:
+        cost_r = round_trip_cost(qty * float(entry), cfg.cost_slippage_bps) / (qty * risk_ps)
+        if cost_r > max_cost_r:
+            # Skip, never shrink further: at this size charges eat the edge.
+            return SizeDecision(0, 0.0, 0.0, 0.0, 'costs vs risk',
+                                f'round trip {cost_r:.2f}R > {max_cost_r:.2f}R at ₹{qty * entry:,.0f} '
+                                f'(binding: {binding})')
     note = ''
-    if getattr(cfg, 'sizing_mode', 'risk') == 'risk' and not edge.edge_positive:
+    if mode == 'risk' and not edge.edge_positive:
         note = f'measured edge negative (Kelly {edge.kelly_full:+.3f}) — floor size'
     return SizeDecision(qty, round(qty * risk_ps, 2), round(qty * entry, 2),
                         round(qty * risk_ps / equity, 5), binding, note)

@@ -73,12 +73,17 @@ def test_the_gate_reads_the_plan_file(tmp_path, monkeypatch):
     assert gate.main(['intraday']) == 0 and out.read_text().startswith('run=false\n')
 
 
-def test_the_live_plan_retires_swing_and_intraday_into_momentum():
+def test_the_live_plan_keeps_swing_in_shadow_and_intraday_retired():
+    """Swing came back as a shadow sleeve (docs/SWING_REVIVAL.md): its engine runs on a
+    notional ledger outside the book, and nothing about the real book changes until a
+    human promotes it.  Intraday stays retired into momentum."""
     with open(os.path.join(ROOT, 'state', 'sleeves.json')) as fh:
         plan = json.load(fh)
     assert plan['momentum']['status'] == 'active'
-    for mode in ('swing', 'intraday'):
-        assert plan[mode]['status'] == 'retired' and plan[mode]['sweep_to'] == 'momentum'
+    assert plan['intraday']['status'] == 'retired' and plan['intraday']['sweep_to'] == 'momentum'
+    assert plan['swing']['status'] == 'shadow' and plan['swing']['capital'] > 0
+    assert 'sweep_to' not in plan['swing']
+    assert abs(sum(plan['_allocation'].values()) - 1) < 1e-3
 
 
 def test_a_retired_swing_sleeve_opens_nothing():

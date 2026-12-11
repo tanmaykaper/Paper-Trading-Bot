@@ -54,7 +54,7 @@ def open_risk(pos):
 
 def allocate(signals, open_positions, cfg, *, equity, cash, edge, regime_mult=1.0,
              breaker_mult=1.0, max_new=None, sector_of=lambda s: 'OTHER',
-             turnover_of=lambda s: None, lot_size_of=lambda s: 1, product='CNC'):
+             turnover_of=lambda s: None, lot_size_of=lambda s: 1, product='CNC', governor_mult=1.0):
     plan = AllocationPlan()
     held = {p.symbol for p in open_positions}
     sectors = {}
@@ -83,7 +83,7 @@ def allocate(signals, open_positions, cfg, *, equity, cash, edge, regime_mult=1.
                              stop=sig.stop, edge=edge, regime_mult=regime_mult,
                              breaker_mult=breaker_mult, median_turnover=turnover_of(sig.symbol),
                              heat_room=plan.heat_cap - plan.heat_used,
-                             lot_size=lot_size_of(sig.symbol))
+                             lot_size=lot_size_of(sig.symbol), governor_mult=governor_mult)
         if not size.ok:
             why = f'binding: {size.binding}' + (f' — {size.notes}' if size.notes else '')
             plan.declined.append((sig.symbol, f'sized to zero ({why})'))

@@ -17,6 +17,8 @@ in seconds, and the slot that finds work runs the bot.
   retired          a sleeve retired in state/sleeves.json runs only while it
                    still holds positions or pending orders, so its exits run;
                    once flat it never runs, whatever triggered it
+  shadow           runs like an active sleeve, on its notional ledger in
+                   state/shadow/<mode>/
 
 Otherwise a manual or external run (workflow_dispatch) always runs. Writes
 run=true or run=false and a reason to $GITHUB_OUTPUT.
@@ -47,7 +49,7 @@ def expected_session(now):
 def decide(mode, now, state, event='schedule', plan=None):
     state = state or {}
     plan = plan or {}
-    if plan.get('status', 'active') != 'active' and not (state.get('positions') or state.get('pending')):
+    if plan.get('status', 'active') == 'retired' and not (state.get('positions') or state.get('pending')):
         return False, f"sleeve {plan.get('status')} in state/sleeves.json and flat"
     if event == 'workflow_dispatch':
         return True, 'manual or external trigger: always runs'
@@ -71,15 +73,16 @@ def decide(mode, now, state, event='schedule', plan=None):
 
 def main(argv=None):
     mode = (argv if argv is not None else sys.argv[1:])[0]
-    path = os.path.join('state', mode, 'state.json')
     state = plan = None
-    if os.path.exists(path):
-        with open(path) as fh:
-            state = json.load(fh)
     plans = os.path.join('state', 'sleeves.json')
     if os.path.exists(plans):
         with open(plans) as fh:
             plan = json.load(fh).get(mode)
+    shadow = (plan or {}).get('status') == 'shadow'
+    path = os.path.join('state', 'shadow', mode, 'state.json') if shadow else os.path.join('state', mode, 'state.json')
+    if os.path.exists(path):
+        with open(path) as fh:
+            state = json.load(fh)
     run, reason = decide(mode, datetime.now(IST), state, os.environ.get('GITHUB_EVENT_NAME', 'schedule'), plan)
     print(f'{mode}: {"run" if run else "skip"} — {reason}')
     out = os.environ.get('GITHUB_OUTPUT')

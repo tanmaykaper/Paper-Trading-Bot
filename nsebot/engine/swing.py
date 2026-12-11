@@ -18,6 +18,21 @@ One call per session, after the close:
 
 Idempotent: a session that has already been processed is skipped, so a
 re-run (or a GitHub Actions retry) cannot double-fill or double-exit.
+
+With cfg.swing_strategy == 'pullback' (S5, Dec 2026) step 4 adds, in order:
+  ticker locks   a symbol the momentum sleeve holds or is buying is skipped
+                 (momentum has priority; the two never trade the same name)
+  sentiment      one SentimentReading per candidate and per holding, from an
+                 injected provider; failures are neutral readings
+  conviction     technical grade +/- one notch of sentiment, veto = skip
+                 (risk/conviction.py), filtered at the governor's minimum
+                 tier and ranked tier first, then depth of the pullback
+  governor       an injected callback returns the RiskGovernor's directive
+                 for today's close: halts entries when KILLED, scales risk
+                 (x1 / x0.5), sets the minimum tier, and switches every
+                 open position to tighter trails from the next bar
+A held name with vetoing news also trails tighter from the next bar. S4b
+('reversion') ignores all of this and runs exactly as researched.
 """
 
 import logging
@@ -25,8 +40,10 @@ import logging
 import pandas as pd
 
 from ..broker.base import OrderSpec
+from ..config import tightened
 from ..market import TickTable, round_stop
 from ..risk import BreakerVerdict, CircuitBreakers, allocate, estimate_edge, evaluate
+from ..risk.conviction import grade, meets
 from ..risk.exits import advance
 from ..universe import sector_of
 from .book import Book
@@ -40,10 +57,16 @@ STARVED_ALERT_SESSIONS = 3          # signals + free slots + nothing opened, thi
 class SwingEngine:
     mode = 'swing'
 
-    def __init__(self, cfg, broker, ledger, workdir='.', log=None, latch_dir=None, retired=None):
+    def __init__(self, cfg, broker, ledger, workdir='.', log=None, latch_dir=None, retired=None,
+                 sentiment=None, governor=None, exclude=None):
         self.cfg = cfg
         self.retired = retired                      # a reason: no new entries, exits still run
         self.sizing, self.exits = cfg.swing_sizing, cfg.swing_exits
+        self.pullback = getattr(cfg, 'swing_strategy', 'reversion') == 'pullback'
+        self.tight_exits = tightened(self.exits) if self.pullback else self.exits
+        self.sentiment = sentiment                  # .read(symbols, session) -> {symbol: SentimentReading}
+        self.governor = governor                    # (asof, sleeve_equity) -> GovernorDirective
+        self.exclude = exclude                      # asof -> symbols another sleeve holds or is buying
         self.broker, self.L = broker, ledger
         self.breakers = CircuitBreakers(cfg.swing_breakers, self.mode,
                                         state=ledger.state.get('breakers'), workdir=workdir,
@@ -99,7 +122,7 @@ class SwingEngine:
             for when, row in bars.iterrows():
                 bar = {'open': row['open'], 'high': row['high'], 'low': row['low'],
                        'close': row['close'], 'datetime': when}
-                d = evaluate(pos, bar, self.exits, atr=row.get('atr'), exit_level=row.get('ema_exit'))
+                d = evaluate(pos, bar, self._exits_for(pos), atr=row.get('atr'), exit_level=row.get('ema_exit'))
                 if d.action == 'EXIT':
                     fill = self.broker.exit(pos, d.price, d.reason, when)
                     t = self.book.close(pos, fill, when)
@@ -118,6 +141,14 @@ class SwingEngine:
         verdict = self.breakers.check(equity)
         if self.retired:
             verdict = BreakerVerdict(False, verdict.size_mult, verdict.reasons + [self.retired], verdict.flatten)
+        directive = self.governor(asof, equity) if self.governor is not None else None
+        if directive is not None:
+            halt = directive.halts(self.mode, self.cfg.governor)
+            if halt:
+                verdict = BreakerVerdict(False, verdict.size_mult, verdict.reasons + [halt], verdict.flatten)
+            report['governor'] = directive.to_dict()
+        if self.pullback:
+            st['tighten_trails'] = bool(directive is not None and directive.tighten_trails)
         regime = market.regime_at(asof)
         report.update({'equity': round(equity, 2), 'cash': round(L.cash, 2), 'regime': regime,
                        'breakers': verdict.reasons, 'size_mult': verdict.size_mult})
@@ -137,6 +168,8 @@ class SwingEngine:
                 f'— review the strategy; create STOP_TRADING to pause entries')
         signals = market.signals(asof) if verdict.entries_allowed else []
         report['signals'] = len(signals)
+        if self.pullback:
+            signals = self._conviction(signals, asof, directive, report)
         plan = None
         if signals:
             occupied = list(L.positions) + [self._pending_as_position(p) for p in st['pending']]
@@ -146,14 +179,17 @@ class SwingEngine:
                             breaker_mult=verdict.size_mult,
                             max_new=regime['max_new_entries'], sector_of=sector_of,
                             turnover_of=lambda s: market.turnover(s, asof),
-                            lot_size_of=self.ticks.lot, product='CNC')
-            report['declined'] = plan.declined
+                            lot_size_of=self.ticks.lot, product='CNC',
+                            governor_mult=directive.risk_mult if directive is not None else 1.0)
+            report['declined'] = report.get('declined', []) + plan.declined
             for o in plan.orders:
                 tick = self.ticks.tick(o.symbol, o.stop)
                 spec = OrderSpec(o.symbol, o.side, o.qty, 'CNC', o.ref_price,
                                  round_stop(o.stop, o.side, tick), str(asof),
                                  tag=f'nbs{asof:%m%d}{o.symbol[:12]}',
-                                 meta={'atr': o.signal.atr, 'trigger': o.signal.trigger,
+                                 meta={'atr': o.signal.atr,
+                                       'trigger': o.signal.trigger + (f"|{o.signal.features['tier']}"
+                                                                      if 'tier' in o.signal.features else ''),
                                        'score': round(o.signal.score, 3),
                                        'risk_pct': o.sizing.risk_pct, 'binding': o.sizing.binding})
                 try:
@@ -183,6 +219,50 @@ class SwingEngine:
         report['open_positions'] = [(p.symbol, p.qty, p.entry_price, p.stop) for p in L.positions]
         report['pending'] = [(p['spec']['symbol'], p['spec']['qty']) for p in st['pending']]
         return report
+
+    def _exits_for(self, pos):
+        """Tighter trails while the governor says so (set by the last run) or
+        while this holding carries vetoing news; otherwise the normal exits."""
+        if self.pullback and (self.L.state.get('tighten_trails') or pos.meta.get('tight')):
+            return self.tight_exits
+        return self.exits
+
+    def _conviction(self, signals, asof, directive, report):
+        """Ticker locks, sentiment, conviction tiers and the governor's
+        minimum tier, in that order. Returns the signals still eligible,
+        strongest tier first; everything dropped is in report['declined']."""
+        declined = report.setdefault('declined', [])
+        locked = set(self.exclude(asof)) if self.exclude is not None else set()
+        kept = []
+        for sig in signals:
+            if sig.symbol in locked:
+                declined.append((sig.symbol, 'held or being bought by the momentum sleeve'))
+            else:
+                kept.append(sig)
+        held = [p.symbol for p in self.L.positions]
+        readings = {}
+        if self.sentiment is not None and (kept or held):
+            readings = self.sentiment.read([s.symbol for s in kept] + held, asof.date())
+        report['sentiment'] = [(r.symbol, r.status, r.score, r.confidence, r.veto) for r in readings.values()]
+        for pos in self.L.positions:                 # adverse news on a holding: trail tighter
+            r = readings.get(pos.symbol)
+            if r is not None and r.veto and not pos.meta.get('tight'):
+                pos.meta['tight'] = f'news veto {asof.date()}: {r.veto_reason}'[:160]
+                report.setdefault('tightened', []).append((pos.symbol, r.veto_reason))
+        minimum = directive.min_tier if directive is not None else self.cfg.governor.normal_min_tier
+        regime = directive.regime if directive is not None else 'no governor'
+        graded = []
+        for sig in kept:
+            cv = grade(sig, readings.get(sig.symbol), self.cfg.sentiment)
+            sig.features['tier'] = cv.tier
+            if not meets(cv.tier, minimum):
+                why = cv.reasons[-1] if cv.tier == 'VETO' else f'conviction {cv.tier} below {minimum} ({regime})'
+                declined.append((sig.symbol, why))
+                continue
+            graded.append((cv.rank, sig))
+        report['conviction'] = [(s.symbol, s.features.get('tier')) for s in signals if s.symbol not in locked]
+        graded.sort(key=lambda t: (-t[0], -t[1].score))
+        return [s for _, s in graded]
 
     def _watch_starvation(self, plan, report):
         """Count sessions in a row where signals arrived, slots were free and
