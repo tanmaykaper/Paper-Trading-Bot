@@ -94,6 +94,56 @@ class PullbackSignalConfig:
 
 
 @dataclass
+class LeaderSignalConfig:
+    """L1 — buy a momentum leader's pullback to its EMA-20 (Dec 2026).
+
+    Chosen by the swing lab's selection rule on discovery data only (Jul
+    2017 - Jun 2022, nsebot/research/swing_lab2.py, design 'LPB HOLD 30 F1'),
+    after S5 failed. The lab measured why short swings lose here: a CNC round
+    trip costs ~0.5% (STT on both legs + the ₹15 DP charge) while the 10-day
+    drift after any trigger tested is under that, except in momentum leaders.
+    So L1 trades with the leaders' drift and holds long enough to collect it:
+
+      1 LIQUID     price >= ₹50, 20-session median traded value >= ₹5 cr,
+                   >= 200 bars of history (the research panel's definition)
+      2 LEADER     12-1 momentum (close 21 sessions ago / close 252 sessions
+                   ago - 1) in the top 10% of every liquid NSE stock that day
+      3 PULLBACK   today's low touched EMA-20 and the close is back above it,
+                   and above EMA-50
+      4 MARKET     an equal-weight index of the liquid stocks closes above its
+                   50-session average (no new entries in a falling market)
+      STOP         2.5 x ATR(14) under the close, kept between 2.5% and 10%
+      EXIT         the stop, or 30 sessions — no trail, no profit target
+      RANK         by 12-1 momentum, strongest first
+      QUALITY      for the conviction tier: EMA-50 > EMA-200 · top 5% by
+                   momentum · close in the top quarter of the bar's range
+
+    Every number is one the lab fixed before seeing a result for it: the
+    liquidity screen, the 12-1 score and its top decile are momentum B4's;
+    the stop is S5's; 30 sessions was one of four pre-set holds (10/15/20/30).
+    Changing one invalidates the evidence for this design.
+    """
+    min_bars: int = 200
+    min_price: float = 50.0
+    min_turnover_inr: float = 5.0e7
+    mom_skip: int = 21
+    mom_lookback: int = 252
+    leader_frac: float = 0.10                # top 10% by 12-1 momentum
+    top_frac: float = 0.05                   # quality point: top 5%
+    pullback_ema: int = 20
+    mid_ema: int = 50
+    trend_ema: int = 200
+    market_sma: int = 50                     # equal-weight market above its 50-session average
+    market_clip: float = 0.25                # one stock's daily return counts at most +/-25% in it
+    min_scored: int = 200                    # fewer ranked stocks than this on a day: a data fault, no signals
+    atr_period: int = 14
+    stop_atr_mult: float = 2.5
+    min_stop_pct: float = 0.025
+    max_stop_pct: float = 0.10
+    strong_clv: float = 0.5
+
+
+@dataclass
 class SentimentConfig:
     """News sentiment: a confluence and veto input, never a trigger or a size.
 
@@ -273,6 +323,9 @@ class SizingConfig:
                                              # fallen below the floor, size UP to the floor if every
                                              # other cap allows — else the book freezes for good
     use_regime_size: bool = True             # let the regime dial scale size (else only entry count)
+    use_regime_entries: bool = True          # let the regime dial cap new entries a day (1-4)
+    own_sector_unmapped: bool = False        # a name outside the sector map is its own sector
+                                             # (else every such name shares 'OTHER')
     edge_warn_min_trades: int = 60           # warn when realised Kelly < 0 after this many trades
 
 
@@ -437,20 +490,52 @@ def swing_pullback_breakers():
                          reduced_max_sessions=5, daily_loss_limit_pct=0.05, max_drawdown_pct=0.25)
 
 
+def swing_leader_sizing():
+    # L1: the lab's sizing — 1.0% of sleeve equity at risk per trade, 5 slots,
+    # at most 30% of the sleeve in one name, the 0.15R cost gate — inside the
+    # same cap stack as S5 (5% total open risk, 1% of a stock's daily value).
+    # Two differences from S5: the regime dial does not cap new entries (the
+    # market filter is L1's regime rule, and the lab filled free slots), and
+    # names outside the 260-name sector map count as their own sector, so the
+    # two-per-sector cap still means something across the whole NSE list.
+    from dataclasses import replace
+    return replace(swing_pullback_sizing(), use_regime_entries=False, own_sector_unmapped=True)
+
+
+def swing_leader_exits():
+    # L1 exits, as selected: the 2.5 x ATR stop that comes with the signal,
+    # or 30 sessions. No breakeven, no trail, no stagnation exit — the lab
+    # found every one of them cut the leaders' drift short (trail-exit
+    # returns stayed flat as holds lengthened; time-exit returns rose).
+    return ExitConfig(breakeven_at_r=1e9, trail_atr_mult=3.0, trail_tight_after_r=1e9,
+                      trail_tight_atr_mult=2.0, stagnation_bars=0, max_hold_bars=30, exit_above_ema=0)
+
+
+def swing_leader_tight_exits():
+    # Recovery mode and adverse news on a holding: L1 has no trail to
+    # tighten, so it gains one — breakeven (after costs) once +1R, then a
+    # chandelier 3 x ATR from the best high, 2 x ATR once +2R; still out by
+    # 30 sessions. S5's profit lock, never looser than the normal exits.
+    return ExitConfig(breakeven_at_r=1.0, trail_atr_mult=3.0, trail_tight_after_r=2.0,
+                      trail_tight_atr_mult=2.0, stagnation_bars=0, max_hold_bars=30, exit_above_ema=0)
+
+
 @dataclass
 class BotConfig:
     swing: SwingSignalConfig = field(default_factory=SwingSignalConfig)
     reversion: ReversionSignalConfig = field(default_factory=ReversionSignalConfig)
     pullback: PullbackSignalConfig = field(default_factory=PullbackSignalConfig)
+    leader: LeaderSignalConfig = field(default_factory=LeaderSignalConfig)
     sentiment: SentimentConfig = field(default_factory=SentimentConfig)
     governor: GovernorConfig = field(default_factory=GovernorConfig)
-    swing_strategy: str = 'reversion'        # 'reversion' (S4b, as researched) | 'pullback' (S5)
+    swing_strategy: str = 'reversion'        # 'reversion' (S4b) | 'pullback' (S5) | 'leader' (L1)
     momentum: MomentumConfig = field(default_factory=MomentumConfig)
     intraday: IntradaySignalConfig = field(default_factory=IntradaySignalConfig)
     regime: RegimeConfig = field(default_factory=RegimeConfig)
     swing_sizing: SizingConfig = field(default_factory=swing_sizing)
     intraday_sizing: SizingConfig = field(default_factory=intraday_sizing)
     swing_exits: ExitConfig = field(default_factory=swing_exits)
+    swing_tight_exits: ExitConfig = None     # recovery / adverse-news exits; None = tightened(swing_exits)
     intraday_exits: ExitConfig = field(default_factory=intraday_exits)
     swing_breakers: BreakerConfig = field(default_factory=swing_breakers)
     intraday_breakers: BreakerConfig = field(default_factory=intraday_breakers)
@@ -468,3 +553,16 @@ def swing_pullback_config(base=None):
     from dataclasses import replace
     return replace(base or BotConfig(), swing_strategy='pullback', swing_sizing=swing_pullback_sizing(),
                    swing_exits=swing_pullback_exits(), swing_breakers=swing_pullback_breakers())
+
+
+def swing_leader_config(base=None):
+    """The swing sleeve as L1, the leader pullback (see LeaderSignalConfig).
+    Breakers are S5's: a 3-loss streak halves size, a 5% daily loss stops the
+    day, a 25% sleeve drawdown latches for a human."""
+    from dataclasses import replace
+    return replace(base or BotConfig(), swing_strategy='leader', swing_sizing=swing_leader_sizing(),
+                   swing_exits=swing_leader_exits(), swing_tight_exits=swing_leader_tight_exits(),
+                   swing_breakers=swing_pullback_breakers())
+
+
+SWING_STRATEGIES = {'pullback': swing_pullback_config, 'leader': swing_leader_config}

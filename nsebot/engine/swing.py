@@ -33,6 +33,22 @@ With cfg.swing_strategy == 'pullback' (S5, Dec 2026) step 4 adds, in order:
                  open position to tighter trails from the next bar
 A held name with vetoing news also trails tighter from the next bar. S4b
 ('reversion') ignores all of this and runs exactly as researched.
+
+cfg.swing_strategy == 'leader' (L1, Dec 2026) runs the same four steps with
+three differences, each the lab's tested rule: signals are ranked by 12-1
+momentum with the tier as a filter only (a tier-first sort would reorder the
+tested ranking on quality points nobody measured); the regime dial does not
+cap new entries (L1's market filter is its regime rule); names outside the
+sector map count as their own sector. Its tighter exits come from
+cfg.swing_tight_exits, since a no-trail exit has nothing to tighten.
+
+Splits and bonuses (any strategy). Yahoo rewrites a stock's history when it
+adjusts one, which would push every later bar through the position's stop.
+Each fill keeps its bar as an anchor; when Yahoo later shows that bar moved
+by a clean split/bonus ratio, the position is rescaled — more shares, lower
+entry and stop, cost basis unchanged. A bar that opens AND closes 30% under
+the previous close before Yahoo has adjusted is held back (exits wait) for
+up to CA_WAIT_SESSIONS runs with a warning, then processed as priced.
 """
 
 import logging
@@ -41,17 +57,20 @@ import pandas as pd
 
 from ..broker.base import OrderSpec
 from ..config import tightened
+from .momentum import CA_GAP, SPLIT_RATIO, clean_split_ratio
 from ..market import TickTable, round_stop
 from ..risk import BreakerVerdict, CircuitBreakers, allocate, estimate_edge, evaluate
 from ..risk.conviction import grade, meets
 from ..risk.exits import advance
-from ..universe import sector_of
+from ..universe import SECTOR_MAP, sector_of
 from .book import Book
 
 logger = logging.getLogger(__name__)
 
 PENDING_EXPIRY_SESSIONS = 3
 STARVED_ALERT_SESSIONS = 3          # signals + free slots + nothing opened, this many sessions running
+CA_WAIT_SESSIONS = 3                # a held name's unadjusted corporate-action gap waits this many runs
+ANCHOR_TOL = 0.03                   # a fill-bar anchor may carry weeks of dividend adjustment
 
 
 class SwingEngine:
@@ -62,8 +81,12 @@ class SwingEngine:
         self.cfg = cfg
         self.retired = retired                      # a reason: no new entries, exits still run
         self.sizing, self.exits = cfg.swing_sizing, cfg.swing_exits
-        self.pullback = getattr(cfg, 'swing_strategy', 'reversion') == 'pullback'
-        self.tight_exits = tightened(self.exits) if self.pullback else self.exits
+        self.strategy = getattr(cfg, 'swing_strategy', 'reversion')
+        self.pullback = self.strategy == 'pullback'
+        self.governed = self.strategy in ('pullback', 'leader')   # locks, sentiment, tiers, governor
+        tight = getattr(cfg, 'swing_tight_exits', None)
+        self.tight_exits = (self.exits if not self.governed else tight if tight is not None
+                            else tightened(self.exits))
         self.sentiment = sentiment                  # .read(symbols, session) -> {symbol: SentimentReading}
         self.governor = governor                    # (asof, sleeve_equity) -> GovernorDirective
         self.exclude = exclude                      # asof -> symbols another sleeve holds or is buying
@@ -79,7 +102,7 @@ class SwingEngine:
         L, st = self.L, self.L.state
         asof = pd.Timestamp(asof if asof is not None else market.dates[-1])
         report = {'mode': self.mode, 'asof': str(asof.date()), 'filled': [], 'cancelled': [],
-                  'closed': [], 'placed': [], 'declined': [], 'status': 'ok'}
+                  'closed': [], 'placed': [], 'declined': [], 'warnings': [], 'status': 'ok'}
         if st.get('last_processed') and pd.Timestamp(st['last_processed']) >= asof.normalize():
             report['status'] = f"session {asof.date()} already processed — nothing to do"
             return report
@@ -102,6 +125,8 @@ class SwingEngine:
             res = self.broker.resolve_entry(p, bar)
             if res.status == 'FILLED':
                 pos = self.book.open(res.fill, spec, res.fill.time, spec.get('meta', {}).get('atr', 0.0))
+                pos.meta['entry_anchor'] = {'date': str(pd.Timestamp(bar['datetime']).date()),
+                                            'open': float(bar['open']), 'close': float(bar['close'])}
                 report['filled'].append((pos.symbol, pos.qty, pos.entry_price))
                 self.log(f'  ▲ {pos.symbol} filled {pos.qty} @ ₹{pos.entry_price:.2f} '
                          f'(stop ₹{pos.stop:.2f})')
@@ -117,9 +142,15 @@ class SwingEngine:
         st['pending'] = keep
 
         # 2 ── exits, bar by bar ─────────────────────────────────────────────
+        self._rescale_for_splits(market, report)
         for pos in list(L.positions):
-            bars = market.bars_after(pos.symbol, pos.meta.get('last_bar', pos.entry_time), asof)
+            since = pos.meta.get('last_bar', pos.entry_time)
+            bars = market.bars_after(pos.symbol, since, asof)
+            prev = market.last_close(pos.symbol, since)
             for when, row in bars.iterrows():
+                if self._hold_for_corporate_action(pos, prev, row, when, asof, report):
+                    break
+                prev = float(row['close'])
                 bar = {'open': row['open'], 'high': row['high'], 'low': row['low'],
                        'close': row['close'], 'datetime': when}
                 d = evaluate(pos, bar, self._exits_for(pos), atr=row.get('atr'), exit_level=row.get('ema_exit'))
@@ -147,7 +178,7 @@ class SwingEngine:
             if halt:
                 verdict = BreakerVerdict(False, verdict.size_mult, verdict.reasons + [halt], verdict.flatten)
             report['governor'] = directive.to_dict()
-        if self.pullback:
+        if self.governed:
             st['tighten_trails'] = bool(directive is not None and directive.tighten_trails)
         regime = market.regime_at(asof)
         report.update({'equity': round(equity, 2), 'cash': round(L.cash, 2), 'regime': regime,
@@ -161,14 +192,13 @@ class SwingEngine:
         # never trade its way out of.
         edge = estimate_edge(self.sizing, L.realised_r())
         report['edge'] = edge.__dict__
-        report['warnings'] = []
         if edge.n_realised >= self.sizing.edge_warn_min_trades and not edge.edge_positive:
             report['warnings'].append(
                 f'measured edge negative after {edge.n_realised} trades (Kelly {edge.kelly_full:+.3f}) '
                 f'— review the strategy; create STOP_TRADING to pause entries')
         signals = market.signals(asof) if verdict.entries_allowed else []
         report['signals'] = len(signals)
-        if self.pullback:
+        if self.governed:
             signals = self._conviction(signals, asof, directive, report)
         plan = None
         if signals:
@@ -177,7 +207,8 @@ class SwingEngine:
             plan = allocate(signals, occupied, self.sizing, equity=equity, cash=cash, edge=edge,
                             regime_mult=regime['size_mult'] if self.sizing.use_regime_size else 1.0,
                             breaker_mult=verdict.size_mult,
-                            max_new=regime['max_new_entries'], sector_of=sector_of,
+                            max_new=regime['max_new_entries'] if self.sizing.use_regime_entries else None,
+                            sector_of=self._sector_fn(),
                             turnover_of=lambda s: market.turnover(s, asof),
                             lot_size_of=self.ticks.lot, product='CNC',
                             governor_mult=directive.risk_mult if directive is not None else 1.0)
@@ -223,9 +254,83 @@ class SwingEngine:
     def _exits_for(self, pos):
         """Tighter trails while the governor says so (set by the last run) or
         while this holding carries vetoing news; otherwise the normal exits."""
-        if self.pullback and (self.L.state.get('tighten_trails') or pos.meta.get('tight')):
+        if self.governed and (self.L.state.get('tighten_trails') or pos.meta.get('tight')):
             return self.tight_exits
         return self.exits
+
+    def _sector_fn(self):
+        if getattr(self.sizing, 'own_sector_unmapped', False):
+            return lambda s: SECTOR_MAP.get(s, s)
+        return sector_of
+
+    def _rescale_for_splits(self, market, report):
+        """Compare each holding's fill bar (its anchor) with what the data
+        shows for that date now. A clean split/bonus ratio rescales the
+        position; any other large revision is flagged once for a human."""
+        for pos in self.L.positions:
+            a = pos.meta.get('entry_anchor')
+            if not a or not a.get('close') or not a.get('open'):
+                continue
+            bar = market.bar(pos.symbol, a['date'])
+            if bar is None or not float(bar['close']) or not float(bar['open']):
+                continue
+            r_close, r_open = float(a['close']) / float(bar['close']), float(a['open']) / float(bar['open'])
+            if 1 / SPLIT_RATIO <= r_close <= SPLIT_RATIO:
+                continue
+            ratio = clean_split_ratio(r_close, ANCHOR_TOL)
+            if ratio is None or abs(r_open / r_close - 1) > ANCHOR_TOL:
+                if not a.get('flagged'):
+                    a['flagged'] = True
+                    report['warnings'].append(
+                        f"{pos.symbol}: the data revised its {a['date']} prices (close x{r_close:.3f}, "
+                        f"open x{r_open:.3f}) — not a clean split, position left as is; please verify")
+                continue
+            f = float(ratio)
+            cost = pos.qty * pos.entry_price
+            pos.qty = max(int(pos.qty * f), 1)               # fractional entitlements are paid in cash
+            pos.entry_price = cost / pos.qty
+            pos.initial_stop /= f
+            pos.stop /= f
+            pos.best_price /= f
+            pos.atr /= f
+            a.update({'open': float(bar['open']), 'close': float(bar['close'])})
+            pos.meta.pop('ca_suspect', None)
+            self.broker.update_protection(pos)
+            report.setdefault('adjusted', []).append((pos.symbol, f'{ratio.numerator}:{ratio.denominator}', pos.qty))
+            report['warnings'].append(
+                f'{pos.symbol}: split/bonus {ratio.numerator}:{ratio.denominator} detected — now {pos.qty} '
+                f'shares at ₹{pos.entry_price:,.2f}, stop ₹{pos.stop:,.2f}; please verify')
+            self.log(f'  ↔ {pos.symbol} split/bonus {ratio.numerator}:{ratio.denominator}: {pos.qty} sh, '
+                     f'stop ₹{pos.stop:.2f}')
+
+    def _hold_for_corporate_action(self, pos, prev, row, when, asof, report):
+        """True: stop processing this holding's bars for now. A session that
+        opened AND closed CA_GAP under the previous close is a split, bonus or
+        demerger the data has not adjusted yet, not a market move (NSE's
+        bands); its bars wait up to CA_WAIT_SESSIONS runs for the adjustment,
+        which _rescale_for_splits then applies. After that they are processed
+        as priced, with a warning."""
+        if prev is None or not prev or not (float(row['open']) <= prev * (1 - CA_GAP)
+                                              and float(row['close']) <= prev * (1 - CA_GAP)):
+            return False
+        day, today = str(pd.Timestamp(when).date()), str(asof.date())
+        sus = pos.meta.get('ca_suspect')
+        if not sus or sus.get('date') != day:
+            sus = pos.meta['ca_suspect'] = {'date': day, 'prev_close': float(prev), 'open': float(row['open']),
+                                            'close': float(row['close']), 'runs': 0, 'last_run': None}
+        if sus['last_run'] != today:
+            sus['runs'] += 1
+            sus['last_run'] = today
+        if sus['runs'] <= CA_WAIT_SESSIONS:
+            report['warnings'].append(
+                f'{pos.symbol}: {day} opened and closed {1 - float(row["close"]) / prev:.0%} under the previous '
+                f'close — a corporate action the data has not adjusted? Exits wait '
+                f'({sus["runs"]}/{CA_WAIT_SESSIONS}); please verify')
+            return True
+        report['warnings'].append(f'{pos.symbol}: {day} gap still unadjusted after {CA_WAIT_SESSIONS} runs — '
+                                  f'processed as priced; please verify the exit')
+        pos.meta.pop('ca_suspect', None)
+        return False
 
     def _conviction(self, signals, asof, directive, report):
         """Ticker locks, sentiment, conviction tiers and the governor's
@@ -266,7 +371,10 @@ class SwingEngine:
                 continue
             graded.append((cv.rank, sig))
         report['conviction'] = [(s.symbol, s.features.get('tier')) for s in signals if s.symbol not in locked]
-        graded.sort(key=lambda t: (-t[0], -t[1].score))
+        if self.strategy == 'leader':                # L1: the tested ranking; the tier only filters
+            graded.sort(key=lambda t: -t[1].score)
+        else:
+            graded.sort(key=lambda t: (-t[0], -t[1].score))
         return [s for _, s in graded]
 
     def _watch_starvation(self, plan, report):

@@ -5,10 +5,15 @@ SentimentReading; the output is a tier the governor can set a minimum for.
 Tiers never change a position's size — only whether and in what order a
 setup is taken.
 
-  Technical grade, from the signal's quality points (S5 pullback-reversal,
-  each computed on the signal bar by signals/pullback.py):
+  Technical grade, from the signal's three quality points, each computed
+  on the signal bar:
+    S5 pullback-reversal (signals/pullback.py)
       trend_aligned   EMA-50 above EMA-200
       strong_volume   trigger-bar volume >= 1.5x its 20-session average
+      strong_close    closed in the top quarter of the bar's range
+    L1 leader pullback (signals/leader.py)
+      trend_aligned   EMA-50 above EMA-200
+      top_leader      12-1 momentum in the top 5% of the market
       strong_close    closed in the top quarter of the bar's range
     3 points -> A+, 2 -> A, 0-1 -> B. A signal without quality points (S4b)
     is B.
@@ -30,6 +35,7 @@ from dataclasses import dataclass
 TIERS = ('C', 'B', 'A', 'A+')
 VETO = 'VETO'
 QUALITY_POINTS = ('trend_aligned', 'strong_volume', 'strong_close')
+POINTS_BY_TRIGGER = {'leader_pullback': ('trend_aligned', 'top_leader', 'strong_close')}
 
 
 @dataclass(frozen=True)
@@ -56,7 +62,8 @@ def meets(tier, minimum):
 
 
 def technical_grade(signal):
-    points = [p for p in QUALITY_POINTS if bool((signal.features or {}).get(p, False))]
+    names = POINTS_BY_TRIGGER.get(getattr(signal, 'trigger', None), QUALITY_POINTS)
+    points = [p for p in names if bool((signal.features or {}).get(p, False))]
     grade = 'A+' if len(points) == 3 else 'A' if len(points) == 2 else 'B'
     return grade, tuple(points)
 

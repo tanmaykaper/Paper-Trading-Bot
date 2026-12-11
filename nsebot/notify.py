@@ -58,7 +58,8 @@ def _rows(items, header):
 def swing_report(rep, initial_cash):
     eq = rep.get('equity', initial_cash)
     shadow = ' (shadow test: notional capital, not part of the book)' if rep.get('shadow') else ''
-    lines = [f"## nsebot swing — {rep['asof']}{shadow}", '',
+    name = {'leader': ' L1 leader pullback', 'pullback': ' S5 pullback'}.get(rep.get('strategy'), '')
+    lines = [f"## nsebot swing{name} — {rep['asof']}{shadow}", '',
              f"**Equity ₹{eq:,.0f}** ({(eq / initial_cash - 1) * 100:+.2f}% on ₹{initial_cash:,.0f}) · "
              f"cash ₹{rep.get('cash', 0):,.0f} · regime {rep.get('regime', {}).get('score', '—')} "
              f"(size ×{rep.get('regime', {}).get('size_mult', '—')}, "

@@ -26,6 +26,9 @@ class DailyMarket:
             self.feats[sym] = self.engine.features(df).set_index('datetime')
         self.regime = (regime or RegimeDial()).panel(index_df, universe)
         self.dates = pd.DatetimeIndex(pd.to_datetime(index_df['datetime']))
+        prepare = getattr(self.engine, 'prepare', None)
+        if prepare is not None:                # cross-sectional rules (L1): over the index's sessions
+            prepare(self.feats, self.dates)
 
     def bar(self, symbol, date):
         f = self.feats.get(symbol)
