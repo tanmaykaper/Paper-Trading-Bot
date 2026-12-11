@@ -327,19 +327,21 @@ def test_the_s4b_path_ignores_sentiment_and_governor_tiers(tmp_path):
 # ═════════════════════════════════════════════════════════════════════════════
 # Momentum obeys a kill (buys stop, sales go on)
 # ═════════════════════════════════════════════════════════════════════════════
-def test_a_killed_governor_stops_momentum_buys(tmp_path):
+def test_a_kill_leaves_momentum_buying_unless_it_opts_in(tmp_path):
     cfg = small_cfg()
     u, idx, dates = small_world()
     market = MomentumMarket(u, idx, cfg.momentum)
-    L = Ledger(str(tmp_path / 'k'), 'momentum', 50_000)
-    eng = MomentumEngine(cfg, PaperBroker(slippage_bps=0), L, workdir=str(tmp_path), log=lambda m: None,
-                         governor=governor_at([150_000, 130_000]))
-    rep = eng.run(market, dates[60])
+
+    def run_with(c, name):
+        L = Ledger(str(tmp_path / name), 'momentum', 50_000)
+        eng = MomentumEngine(c, PaperBroker(slippage_bps=0), L, workdir=str(tmp_path), log=lambda m: None,
+                             governor=governor_at([150_000, 130_000]))
+        return eng.run(market, dates[60])
+    rep = run_with(cfg, 'default')                                     # default: kill halts swing only
+    assert [p[0] for p in rep['placed']] == ['S0', 'S1'] and rep['governor']['regime'] == 'KILLED'
+    opted = dataclasses.replace(cfg, governor=dataclasses.replace(cfg.governor, kill_halts=('swing', 'momentum')))
+    rep = run_with(opted, 'opted')
     assert not rep['placed'] and any('risk governor KILLED' in r for r in rep['breakers'])
-    L2 = Ledger(str(tmp_path / 'r'), 'momentum', 50_000)
-    eng2 = MomentumEngine(cfg, PaperBroker(slippage_bps=0), L2, workdir=str(tmp_path), log=lambda m: None,
-                          governor=governor_at([150_000, 139_000]))
-    assert [p[0] for p in eng2.run(market, dates[60])['placed']] == ['S0', 'S1']    # recovery halts nothing
 
 
 # ═════════════════════════════════════════════════════════════════════════════

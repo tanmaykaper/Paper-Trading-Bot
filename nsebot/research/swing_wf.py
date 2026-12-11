@@ -456,7 +456,9 @@ def book(world, start, end, slip_bps=SLIP_BPS, universe='U1', cfg=None, governed
                'mtr1': momentum_trades(world.Q, held1, world.dates, i, j, slip_bps)}
         out['A1'] = _join(out['mom1'], s1, dates)
         if governed:
-            gov, observe, events = governor_for(m1, GovernorConfig())
+            # As pre-registered and run on 11 Dec 2026: a kill halts momentum buys too. The live
+            # default is now swing-only; A2s measures that.
+            gov, observe, events = governor_for(m1, GovernorConfig(kill_halts=('swing', 'momentum')))
             s2, t2, info2 = swing_run(mkt, cfg, SWING_CAPITAL, sess, slip_bps, locks=lock_fn(held1, world.P),
                                       governor=observe)
             st = gov.state()

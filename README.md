@@ -175,9 +175,9 @@ The live engine is checked against the research simulator: run session by sessio
 **Book-level risk governor** (`nsebot/risk/governor.py`, state in `state/governor/`). The momentum run marks the whole real book each evening against fixed levels: ₹1,50,000 start, ₹1,40,000 floor, ₹1,32,000 hard floor.
 - **Normal** at or above the floor.
 - **Recovery** below it: 3 cycles of 5 sessions to close back above the floor, with swing at half risk, A+ setups only and tighter trails.
-- **Killed** if the window runs out or the hard floor is touched: no new swing entries and no momentum buys, while every exit keeps working. A report goes to `state/governor/KILL_REPORT.md` and an alert email is sent. It stays killed until a human deletes `state/governor/GOVERNOR_KILLED`, which re-bases the levels on that day's equity.
+- **Killed** if the window runs out or the hard floor is touched: no new swing entries, while every exit keeps working. Momentum keeps trading under its own 55% drawdown latch. A report goes to `state/governor/KILL_REPORT.md` and an alert email is sent. It stays killed until a human deletes `state/governor/GOVERNOR_KILLED`, which re-bases the levels on that day's equity.
 
-Replayed over the live book since October 2026, it would have entered recovery three times, recovered each time within 7 sessions, and never killed. Over 2018–26 it is costly, because a kill also halts momentum buys: from a ₹1,50,000 start it killed in 3 of 8 years, and turned ₹10.3L into ₹1.34L over the full span. Halting swing only (`GovernorConfig.kill_halts`) costs nothing ([`docs/SWING_REVIVAL.md`](docs/SWING_REVIVAL.md) §4).
+Replayed over the live book since October 2026, it would have entered recovery three times, recovered each time within 7 sessions, and never killed. A kill halts swing only (owner's decision, 11 Dec 2026). Letting it halt momentum buys too would have killed a book started in 2018 within three months, ending it at ₹1.34L instead of ₹10.3L ([`docs/SWING_REVIVAL.md`](docs/SWING_REVIVAL.md) §4). `GovernorConfig.kill_halts` can opt momentum back in.
 
 Exits are never blocked by a breaker. Prices are snapped to the instrument's tick size in the conservative direction: the band table as a fallback, Kite's instrument master when available.
 

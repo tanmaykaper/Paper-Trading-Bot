@@ -167,8 +167,9 @@ class MomentumEngine:
                                         latch_dir=latch_dir)
         self.log = log or logger.info
         self.book = Book(ledger, broker, self.breakers, self.mode, 1.0, self.log)
-        # (asof, sleeve_equity) -> GovernorDirective. A KILLED governor stops
-        # buys and top-ups exactly like the drawdown latch does; sales go on.
+        # (asof, sleeve_equity) -> GovernorDirective. Only if 'momentum' is in
+        # GovernorConfig.kill_halts (not by default) does a KILLED governor
+        # stop buys and top-ups, like the drawdown latch; sales always go on.
         self.governor = governor
 
     # ── schedule ────────────────────────────────────────────────────────────

@@ -24,7 +24,8 @@ Regimes (levels from GovernorConfig, defaults below):
 
   KILLED    the window ran out with equity still below the floor, OR equity
             closed at or below ₹1,32,000 (HARD_FLOOR_CAPITAL, -12%) at any
-            time. No new entries in the sleeves named in kill_halts; open
+            time. No new entries in the sleeves named in kill_halts (swing
+            by default; momentum keeps its own 55% latch); open
             positions keep their stops and exits; a diagnostic report is
             produced and an alert raised. Latched: a later recovery does
             not lift it. A human lifts it by deleting the latch file, which
