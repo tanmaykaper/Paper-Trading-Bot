@@ -336,7 +336,8 @@ def block(bots, snaps):
         v = now.by_bot[b.mode]
         moved = sum(a for d, a in b.flows if d == now.day)
         change = inr(v - prev.by_bot[b.mode] - moved, sign=True) if prev else '—'
-        name = b.name if b.status == 'active' else f'{b.name} (retired)'
+        name = b.name if b.status == 'active' else \
+            f'{b.name} (retired; shadow test runs outside this total)' if b.status == 'shadow' else f'{b.name} (retired)'
         if b.rows:
             lines.append(f'| {name} | {when(b.rows[0][0])} | {inr(v)} | {pct(b.twr(now.day))} | {change} '
                          f'| {b.trades} | {b.holding} |')

@@ -70,3 +70,9 @@ def intraday_sessions(n_sessions=5, breakout_time=None, side='LONG', base=1000.0
 @pytest.fixture
 def breakout_df():
     return uptrend_then_breakout()
+
+
+@pytest.fixture(autouse=True)
+def _no_live_sentiment(monkeypatch):
+    """Tests never reach a news site: the CLI gets the neutral provider."""
+    monkeypatch.setenv('NSEBOT_SENTIMENT', 'off')

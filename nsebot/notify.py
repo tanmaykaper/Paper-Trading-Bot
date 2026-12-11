@@ -57,7 +57,8 @@ def _rows(items, header):
 
 def swing_report(rep, initial_cash):
     eq = rep.get('equity', initial_cash)
-    lines = [f"## nsebot swing — {rep['asof']}", '',
+    shadow = ' (shadow test: notional capital, not part of the book)' if rep.get('shadow') else ''
+    lines = [f"## nsebot swing — {rep['asof']}{shadow}", '',
              f"**Equity ₹{eq:,.0f}** ({(eq / initial_cash - 1) * 100:+.2f}% on ₹{initial_cash:,.0f}) · "
              f"cash ₹{rep.get('cash', 0):,.0f} · regime {rep.get('regime', {}).get('score', '—')} "
              f"(size ×{rep.get('regime', {}).get('size_mult', '—')}, "
@@ -67,6 +68,18 @@ def swing_report(rep, initial_cash):
         lines += [f"_{rep['status']}_", '']
     if rep.get('breakers'):
         lines += ['**Breakers:** ' + '; '.join(rep['breakers']), '']
+    g = rep.get('governor')
+    if g:
+        lines += [f"**Risk governor:** {g['regime']} — risk ×{g['risk_mult']:g}, minimum tier {g['min_tier']}"
+                  f"{', tighter trails' if g['tighten_trails'] else ''} ({g['reason']})", '']
+    if rep.get('conviction'):
+        lines += ['**Conviction:** ' + ', '.join(f'{s} {t}' for s, t in rep['conviction']), '']
+    if rep.get('sentiment'):
+        lines += ['**Sentiment:** ' + ', '.join(
+            f"{s} {st}" + (f' {sc:+.2f}@{cf:.2f}' if st == 'ok' else '') + (' VETO' if v else '')
+            for s, st, sc, cf, v in rep['sentiment']), '']
+    for sym, why in rep.get('tightened') or []:
+        lines += [f'Trail tightened on {sym}: {why}', '']
     e = rep.get('edge')
     if e:
         lines += [f"Edge monitor: win {e['win_rate']:.0%} · payoff {e['payoff']:.2f} · Kelly "

@@ -65,7 +65,7 @@ import pandas as pd
 
 from ..broker.base import OrderSpec
 from ..costs import DEFAULT_CHARGES
-from ..risk import CircuitBreakers
+from ..risk import BreakerVerdict, CircuitBreakers
 from ..risk.exits import Position
 from ..signals.momentum import MomentumRanker
 from .book import Book
@@ -155,7 +155,7 @@ class MomentumMarket:
 class MomentumEngine:
     mode = 'momentum'
 
-    def __init__(self, cfg, broker, ledger, workdir='.', log=None, latch_dir=None):
+    def __init__(self, cfg, broker, ledger, workdir='.', log=None, latch_dir=None, governor=None):
         if getattr(broker, 'is_live', False):
             raise ValueError('the momentum sleeve is paper-only: live rebalance orders need an '
                              'after-market order path the Kite adapter does not have yet')
@@ -167,6 +167,9 @@ class MomentumEngine:
                                         latch_dir=latch_dir)
         self.log = log or logger.info
         self.book = Book(ledger, broker, self.breakers, self.mode, 1.0, self.log)
+        # (asof, sleeve_equity) -> GovernorDirective. A KILLED governor stops
+        # buys and top-ups exactly like the drawdown latch does; sales go on.
+        self.governor = governor
 
     # ── schedule ────────────────────────────────────────────────────────────
     def rebalance_due(self, market, asof):
@@ -228,6 +231,12 @@ class MomentumEngine:
         # 2 ── mark and breakers ─────────────────────────────────────────────
         equity = self.book.equity(lambda s: market.last_close(s, asof))
         verdict = self.breakers.check(equity)
+        directive = self.governor(asof, equity) if self.governor is not None else None
+        if directive is not None:
+            halt = directive.halts(self.mode, self.cfg.governor)
+            if halt:
+                verdict = BreakerVerdict(False, verdict.size_mult, verdict.reasons + [halt], verdict.flatten)
+            report['governor'] = directive.to_dict()
         report.update({'equity': round(equity, 2), 'cash': round(L.cash, 2), 'breakers': verdict.reasons})
 
         # 3 ── rebalance ─────────────────────────────────────────────────────

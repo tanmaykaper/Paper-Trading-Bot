@@ -50,16 +50,17 @@ def _capital(mode):
 
 
 def _retired(mode, root='state'):
-    """The reason this sleeve takes no new entries, or None while it is active."""
+    """The reason this sleeve takes no new entries, or None while it opens
+    positions (active with book capital, or shadow with notional capital)."""
     plan = sleeves.load(os.path.join(root, 'sleeves.json'))
-    return None if sleeves.is_active(mode, plan) else sleeves.retired_note(mode, plan)
+    return None if sleeves.opens_positions(mode, plan) else sleeves.retired_note(mode, plan)
 
 
 def _sweeps(root):
     """Retired sleeves that are flat and hand their cash to momentum: [(mode, ledger)]."""
     out = []
     for mode, plan in sleeves.load(os.path.join(root, 'sleeves.json')).items():
-        if mode == 'momentum' or plan.get('status', 'active') == 'active' or plan.get('sweep_to') != 'momentum':
+        if mode == 'momentum' or plan.get('status', 'active') != 'retired' or plan.get('sweep_to') != 'momentum':
             continue
         if not os.path.exists(os.path.join(root, mode, 'state.json')):
             continue
@@ -69,14 +70,41 @@ def _sweeps(root):
     return out
 
 
+def _sentiment(cfg, ledger_dir):
+    """The live provider, or a neutral one when switched off (config or
+    NSEBOT_SENTIMENT=off). Either way the engine gets readings, never errors."""
+    from .sentiment import NeutralProvider, NewsSentimentProvider
+    if not cfg.sentiment.enabled or os.environ.get('NSEBOT_SENTIMENT', '').lower() in ('off', '0', 'false'):
+        return NeutralProvider('disabled', 'sentiment switched off')
+    return NewsSentimentProvider(cfg.sentiment, cache_path=os.path.join(ledger_dir, 'sentiment_cache.json'),
+                                 log_path=os.path.join(ledger_dir, 'sentiment_log.csv'))
+
+
 def cmd_swing(args):
+    from . import book_governor
+    from .config import swing_pullback_config
     from .data import YahooProvider
     from .engine.market_view import DailyMarket, completed_session
     from .engine.swing import SwingEngine
+    from .signals import PullbackSignalEngine
     from .universe import INDEX_SYMBOL, SWING_UNIVERSE
 
-    cfg = BotConfig()
-    ledger = Ledger(args.state, 'swing', _capital('swing'))
+    cfg = swing_pullback_config()
+    plan = sleeves.load(os.path.join(args.state, 'sleeves.json'))
+    shadow = sleeves.is_shadow('swing', plan)
+    if shadow:
+        # Rule: no live execution before the walk-forward gate and the shadow
+        # record pass. A shadow sleeve is paper only, on notional capital.
+        if args.broker != 'paper':
+            logger.error('swing is in shadow (state/sleeves.json): paper broker only')
+            return 4
+        real = Ledger(args.state, 'swing', _capital('swing'))
+        if real.positions or real.state.get('pending'):
+            logger.error('swing is in shadow but its real ledger still holds positions: retire it and let '
+                         'them exit before switching to shadow')
+            return 4
+    ledger = Ledger(sleeves.ledger_root(args.state, 'swing', plan), 'swing',
+                    sleeves.capital('swing', plan, _capital('swing')))
     broker = _broker(args.broker)
     held = [p.symbol for p in ledger.positions] + [p['spec']['symbol'] for p in ledger.state['pending']]
     symbols = list(dict.fromkeys(SWING_UNIVERSE + held))
@@ -93,18 +121,22 @@ def cmd_swing(args):
     missing_held = sorted(set(held) - set(universe))
     if missing_held:
         logger.warning(f'no data for held/pending {missing_held} — their bars are processed next run')
-    market = DailyMarket(universe, index)
+    market = DailyMarket(universe, index, PullbackSignalEngine(cfg.pullback))
     asof = completed_session(index)
     if asof is None:
         logger.error('no completed session in the index data')
         return 3
-    rep = SwingEngine(cfg, broker, ledger, workdir='.', log=logger.info,
-                      latch_dir=ledger.dir, retired=_retired('swing', args.state)).run(market, asof)
+    rep = SwingEngine(cfg, broker, ledger, workdir='.', log=logger.info, latch_dir=ledger.dir,
+                      retired=_retired('swing', args.state), sentiment=_sentiment(cfg, ledger.dir),
+                      governor=book_governor.reader(args.state, cfg.governor),
+                      exclude=lambda _asof: book_governor.held_elsewhere(args.state, 'momentum')).run(market, asof)
+    rep['shadow'] = shadow
     md = swing_report(rep, ledger.contributed)
     print(md)
     job_summary(md)
     if rep.get('filled') or rep.get('closed') or rep.get('placed') or rep.get('breakers') or rep.get('warnings'):
-        send_email(f"nsebot swing {rep['asof']} — equity ₹{rep.get('equity', 0):,.0f}", md)
+        send_email(f"nsebot swing{' (shadow)' if shadow else ''} {rep['asof']} — "
+                   f"equity ₹{rep.get('equity', 0):,.0f}", md)
     return 0
 
 
@@ -138,6 +170,8 @@ def cmd_momentum(args):
     from .engine.momentum import MomentumEngine, MomentumMarket
     from .listing import ListUnavailable, nse_equities
     from .universe import INDEX_SYMBOL
+
+    from . import book_governor
 
     cfg = BotConfig()
     m = cfg.momentum
@@ -180,6 +214,12 @@ def cmd_momentum(args):
     # this session, and their ledgers are written only once this one is safe.
     sweeps = [] if processed else _sweeps(args.state)
     received = [(mode, engine.receive(L.cash, mode, asof)) for mode, L in sweeps]
+    # This run is the book's end-of-day mark, so it is the governor's one writer.
+    engine.governor = book_governor.writer(
+        args.state, cfg.governor, own_mode='momentum', own_initial=ledger.state['initial_cash'],
+        skip=[mode for mode, _ in sweeps], alert=send_email,
+        positions_of=lambda: {mode: [(p.symbol, p.qty) for p in Ledger(args.state, mode, 0).positions]
+                              for mode in sleeves.REAL_SLEEVES})
     rep = engine.run(MomentumMarket(universe, index, m), asof)
     for (mode, L), (_, amount) in zip(sweeps, received):
         L.move_cash(-amount, asof.date(), 'momentum')
@@ -208,13 +248,24 @@ def cmd_backtest(args):
 
 
 def cmd_status(args):
-    for mode in ('swing', 'intraday', 'momentum'):
-        L = Ledger(args.state, mode, _capital(mode))
+    from . import book_governor
+    from .config import GovernorConfig
+    plan = sleeves.load(os.path.join(args.state, 'sleeves.json'))
+    rows = [(mode, args.state, mode) for mode in sleeves.REAL_SLEEVES]
+    rows += [(f'{mode}*', sleeves.ledger_root(args.state, mode, plan), mode) for mode in plan
+             if sleeves.is_shadow(mode, plan)]
+    for label, root, mode in rows:
+        L = Ledger(root, mode, sleeves.capital(mode, plan, _capital(mode)))
         t = L.closed_trades()
         net = float(t['net_pnl'].sum()) if len(t) else 0.0
-        print(f"{mode:9s} cash ₹{L.cash:,.0f} · open {len(L.positions)} · pending "
+        print(f"{label:9s} cash ₹{L.cash:,.0f} · open {len(L.positions)} · pending "
               f"{len(L.state.get('pending', []))} · closed {len(t)} (net ₹{net:+,.0f}) · "
               f"last session {L.state.get('last_processed') or L.state.get('session')}")
+    d = book_governor.load(args.state, GovernorConfig()).directive()
+    print(f"governor  {d.regime} · book ₹{d.equity:,.0f} · floor ₹{d.floor:,.0f} · hard ₹{d.hard_floor:,.0f}"
+          f" · {d.reason}")
+    if any(sleeves.is_shadow(m, plan) for m in plan):
+        print('* shadow: notional capital, not part of the book')
     return 0
 
 
