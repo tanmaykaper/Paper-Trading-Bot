@@ -261,9 +261,14 @@ def cmd_status(args):
         print(f"{label:9s} cash ₹{L.cash:,.0f} · open {len(L.positions)} · pending "
               f"{len(L.state.get('pending', []))} · closed {len(t)} (net ₹{net:+,.0f}) · "
               f"last session {L.state.get('last_processed') or L.state.get('session')}")
-    d = book_governor.load(args.state, GovernorConfig()).directive()
-    print(f"governor  {d.regime} · book ₹{d.equity:,.0f} · floor ₹{d.floor:,.0f} · hard ₹{d.hard_floor:,.0f}"
-          f" · {d.reason}")
+    gov = book_governor.load(args.state, GovernorConfig())
+    d = gov.directive()
+    if gov.state()['session'] is None:
+        print(f"governor  no mark yet (the next momentum run makes the first) · floor ₹{d.floor:,.0f} · "
+              f"hard ₹{d.hard_floor:,.0f}")
+    else:
+        print(f"governor  {d.regime} on {gov.state()['session']} · book ₹{d.equity:,.0f} · floor ₹{d.floor:,.0f}"
+              f" · hard ₹{d.hard_floor:,.0f} · {d.reason}")
     if any(sleeves.is_shadow(m, plan) for m in plan):
         print('* shadow: notional capital, not part of the book')
     return 0

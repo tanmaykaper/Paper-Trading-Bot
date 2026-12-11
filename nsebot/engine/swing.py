@@ -242,7 +242,12 @@ class SwingEngine:
         held = [p.symbol for p in self.L.positions]
         readings = {}
         if self.sentiment is not None and (kept or held):
-            readings = self.sentiment.read([s.symbol for s in kept] + held, asof.date())
+            try:
+                readings = self.sentiment.read([s.symbol for s in kept] + held, asof.date()) or {}
+            except Exception as e:                   # belt and braces: providers already never raise
+                self.log(f'  sentiment provider failed ({type(e).__name__}: {e}) — every reading neutral')
+                report['sentiment_error'] = f'{type(e).__name__}: {e}'[:160]
+                readings = {}
         report['sentiment'] = [(r.symbol, r.status, r.score, r.confidence, r.veto) for r in readings.values()]
         for pos in self.L.positions:                 # adverse news on a holding: trail tighter
             r = readings.get(pos.symbol)
