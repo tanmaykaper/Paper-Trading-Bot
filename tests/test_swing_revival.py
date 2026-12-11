@@ -309,6 +309,14 @@ def test_vetoing_news_on_a_holding_tightens_its_trail(tmp_path):
     assert eng._exits_for(pos) is eng.tight_exits
 
 
+def test_a_crashing_sentiment_provider_is_treated_as_no_opinion(tmp_path):
+    market, t = world()
+    eng, L = s5(tmp_path, sentiment=Boom())
+    rep = eng.run(market, t)
+    assert [p[0] for p in rep['placed']] == ['PB'] and 'must not be called' in rep['sentiment_error']
+    assert rep['conviction'] == [('PB', 'A+')]                       # the technical grade, unchanged
+
+
 def test_the_s4b_path_ignores_sentiment_and_governor_tiers(tmp_path):
     """BotConfig() keeps swing_strategy 'reversion': the researched S4b path is untouched."""
     eng = SwingEngine(BotConfig(), PaperBroker(), Ledger(str(tmp_path), 'swing', 50_000), workdir=str(tmp_path),
