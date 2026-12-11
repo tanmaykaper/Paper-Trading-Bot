@@ -98,6 +98,7 @@ import dataclasses
 import logging
 import os
 import sys
+import time as _time
 import warnings
 from dataclasses import dataclass
 
@@ -134,6 +135,7 @@ ROT_N, ROT_BAND = 5, 15
 MIN_TRADES, MIN_HALF, MIN_T, MAX_DD, PLATEAU = 100, 30, 2.0, 0.25, 0.75
 MIN_JUDGE = 30
 MIN_SCORED = 200                      # simulations start once this many names have a 12-1 score
+REFETCH_PASSES, REFETCH_WAIT_S = 3, 60
 
 FAMILIES = ('S5', 'S4B', 'BO', 'LBO', 'LPB', 'LS5', 'H52', 'GAP', 'LVC')
 USES_LEAD = {'LBO', 'LPB', 'LS5', 'LVC'}
@@ -548,10 +550,12 @@ def event_row(F, fw, mask, a, b):
 
 
 def path_row(F, sig, stop, a, b, horizon=MAX_HOLD):
-    """Of events entered at the next open with the family's stop: the share
-    that reached +1R before the stop within `horizon` sessions (a stop and a
+    """Of events entered at the next open with the family's stop (a gap
+    through the stop skips the event, as the sleeve does): the share that
+    reached +1R before the stop within `horizon` sessions (a stop and a
     target on the same bar count as the stop), the share stopped first, and
-    the mean close-to-entry move at the horizon in R."""
+    the mean move from entry to the close at the horizon, all in units of
+    the planned risk R = signal close - stop."""
     o, h, l, c = F.o, F.h, F.l, F.c
     T = c.shape[0]
     tt, jj = np.nonzero(sig[a:b])
@@ -562,8 +566,8 @@ def path_row(F, sig, stop, a, b, horizon=MAX_HOLD):
         if t + horizon >= T:
             continue
         e = o[t + 1, j]
-        R = e - stop[t, j]
-        if not np.isfinite(e) or not np.isfinite(R) or R <= 0:
+        R = c[t, j] - stop[t, j]                 # the planned risk: a gap toward the stop must not shrink it
+        if not np.isfinite(e) or not np.isfinite(R) or R <= 0 or e <= stop[t, j]:
             continue
         n += 1
         for d in range(t + 1, t + 1 + horizon):
@@ -596,6 +600,23 @@ def build(raw, index_df):
     return Lab(P, Q)
 
 
+def patient(fetch, symbols, start, end, passes=REFETCH_PASSES, wait_s=REFETCH_WAIT_S):
+    """fetch(), then re-ask for whatever is missing after a growing pause.
+    yfinance logs a rate-limited ticker and returns without it instead of
+    raising, so the provider's own retry never fires (run 48732291866 lost
+    62% of the list that way). A symbol listed after the window has no bars
+    and stays missing; that costs one quick request per pass."""
+    got = dict(fetch(symbols, start, end))
+    for k in range(passes):
+        missing = [s for s in symbols if s not in got]
+        if not missing:
+            break
+        logger.info(f'  re-fetch {k + 1}/{passes}: {len(missing)} symbols missing, waiting {wait_s * (k + 1)}s')
+        _time.sleep(wait_s * (k + 1))
+        got.update(fetch(missing, start, end))
+    return got
+
+
 def evaluate(F, spec, ex, filt, exclude, stress=True):
     sig, stop, order = signals(F, spec)
     gate = F.gate if filt == 'F1' else None
@@ -617,9 +638,10 @@ def run(out_dir, fetch=None, get_list=None, primary=None):
     symbols, note = (get_list or (lambda: nse_equities(os.path.join(out_dir, 'nse_equity_list.json'))))()
     symbols = list(dict.fromkeys(list(symbols) + primary))
     logger.info(f'fetching {len(symbols)} symbols, {FETCH_START} to {end} (discovery only)')
-    raw = fetch(symbols, FETCH_START, end)
-    index_df = fetch([INDEX_SYMBOL], FETCH_START, end)[INDEX_SYMBOL]
+    raw = patient(fetch, symbols, FETCH_START, end)
+    index_df = patient(fetch, [INDEX_SYMBOL], FETCH_START, end)[INDEX_SYMBOL]
     resolved = len(raw) / max(len(symbols), 1)
+    core = sum(1 for x in primary if x in raw) / max(len(primary), 1)
     F = build(raw, index_df)
     assert F.dates[-1] <= DISCOVERY_END, 'holdout data leaked into discovery'
     logger.info(f'panel {len(F.symbols)} symbols x {len(F.dates)} sessions, {F.dates[0].date()} to '
@@ -683,7 +705,7 @@ def run(out_dir, fetch=None, get_list=None, primary=None):
             pick = g
             break
 
-    md = report(F, note, resolved, len(symbols), ev, grid, refs, survivors, tried, pick, mom_eq, mom15_eq)
+    md = report(F, note, resolved, core, len(symbols), ev, grid, refs, survivors, tried, pick, mom_eq, mom15_eq)
     _save(out_dir, md, grid, pick)
     return md
 
@@ -691,12 +713,13 @@ def run(out_dir, fetch=None, get_list=None, primary=None):
 # ═════════════════════════════════════════════════════════════════════════════
 # Report
 # ═════════════════════════════════════════════════════════════════════════════
-def report(F, note, resolved, n_listed, ev, grid, refs, survivors, tried, pick, mom_eq, mom15_eq):
+def report(F, note, resolved, core, n_listed, ev, grid, refs, survivors, tried, pick, mom_eq, mom15_eq):
     d0, d1 = F.dates[F.start].date(), F.dates[F.end].date()
     hurdle = {v: (DEFAULT_CHARGES.cnc(v, v) / v + 2 * SLIP_BPS / 1e4) for v in (7_000, 10_000)}
     md = ['# Swing lab — why S5 loses, and which swing design has an edge (DISCOVERY ONLY)', '',
           f'**Pre-registered** (module docstring, committed before this run). Universe list: {note}; '
-          f'{resolved:.0%} of {n_listed} listed symbols returned data. Panel: {len(F.symbols)} ever-liquid '
+          f'{resolved:.0%} of {n_listed} listed symbols returned data (companies listed after the window have '
+          f'none), {core:.0%} of the live 260-name swing list. Panel: {len(F.symbols)} ever-liquid '
           f'names. Window {d0} → {d1}; halves split at {HALF.date()}. Data after {DISCOVERY_END.date()} was '
           'never fetched. Costs: Zerodha CNC charges on every fill + 5 bps slippage a side. A round trip '
           f'costs {hurdle[7_000]:.2%} of a ₹7,000 position and {hurdle[10_000]:.2%} of a ₹10,000 one '
