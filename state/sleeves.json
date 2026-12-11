@@ -3,7 +3,7 @@
  "_allocation": {"momentum": 0.6667, "swing": 0.3333},
  "momentum": {"status": "active"},
  "swing": {"status": "shadow", "since": "2026-12-11", "capital": 50000,
-           "why": "S5 pullback-reversal with sentiment confluence and the risk governor, on notional capital until the pre-registered walk-forward gate and a forward shadow record both pass (docs/SWING_REVIVAL.md). Retired 2026-11-03 as S4b dip reversion (docs/DIAGNOSIS.md); its real ledger stays in state/swing/."},
+           "why": "S5 pullback-reversal with sentiment confluence and the risk governor FAILED its pre-registered walk-forward gate on 2026-12-11 (-0.18R a trade, t -2.5, negative in 7 of 8 years; docs/SWING_REVIVAL.md section 4). It gets no capital and runs on notional money only, to build the dated sentiment log. Retired 2026-11-03 as S4b dip reversion (docs/DIAGNOSIS.md); its real ledger stays in state/swing/."},
  "intraday": {"status": "retired", "since": "2026-11-03", "sweep_to": "momentum",
               "why": "no edge: 55 live trades net -0.30R each after costs, and no research variant was ever net-positive (docs/DIAGNOSIS.md section 2.2)"}
 }

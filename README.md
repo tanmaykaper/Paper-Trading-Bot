@@ -25,7 +25,7 @@ That is what the three bots' paper trades would have left you with as real trade
 <sub>Value is cash plus open positions at the close, after the charges already paid. A bot's return is time-weighted, so money moved between bots counts as neither profit nor loss; a retired bot's cash moves to momentum once it is flat (state/sleeves.json). Tax is 20.8% on delivery profits (short-term capital gains) and 31.2% on intraday profits (speculative income at the top slab); a loss pays none. Dividends and tax-year boundaries are not modelled. Updated by each bot after its run.</sub>
 <!-- progress:end -->
 
-A lean NSE trading engine with three modes that share one risk core. **Since 3 Nov 2026 the whole book runs one of them, momentum**; the other two were retired ([`state/sleeves.json`](state/sleeves.json)) and handed their cash to it. **Since 11 Dec 2026 swing runs again as a shadow sleeve**: a new design (S5) with sentiment as confluence and veto, under a book-level risk governor, on ₹50,000 of notional capital outside the book until the evidence says it has earned real capital ([`docs/SWING_REVIVAL.md`](docs/SWING_REVIVAL.md)).
+A lean NSE trading engine with three modes that share one risk core. **Since 3 Nov 2026 the whole book runs one of them, momentum**; the other two were retired ([`state/sleeves.json`](state/sleeves.json)) and handed their cash to it. **Since 11 Dec 2026 swing runs again as a shadow sleeve**: a new design (S5) with sentiment as confluence and veto, under a book-level risk governor, on ₹50,000 of notional capital outside the book. It failed its walk-forward test, so it gets no real capital ([`docs/SWING_REVIVAL.md`](docs/SWING_REVIVAL.md)).
 
 | Mode | Status | Product | Data | When it runs | Strategy |
 |---|---|---|---|---|---|
@@ -53,7 +53,7 @@ All numbers below come from the bot's own code run on real NSE data, net of Zero
 - Momentum is the only design here with an out-of-sample record.
 - Intraday had no edge: 55 live trades lost 0.30R each after costs, and no research variant was ever net-positive.
 - Swing's full-engine backtest makes +2.9% a year, less than its idle cash would earn in a liquid fund.
-- Swing's redesign (S5) is being tested, not traded: a pre-registered walk-forward study ([`nsebot/research/swing_wf.py`](nsebot/research/swing_wf.py)) and a forward shadow record must both pass before it gets money ([`docs/SWING_REVIVAL.md`](docs/SWING_REVIVAL.md)).
+- Swing's redesign (S5, with sentiment and a risk governor) failed its pre-registered walk-forward test in Dec 2026: −0.18R a trade after costs (t = −2.5) and a loss in 7 of 8 years ([`docs/SWING_REVIVAL.md`](docs/SWING_REVIVAL.md)). It gets no capital and runs only in shadow, to build a dated sentiment record.
 
 **Momentum is the whole book now.**
 - **Size and filter re-tested, nothing changed.** Round 10 ([`docs/RESEARCH.md`](docs/RESEARCH.md)) re-tested the design for a 3–5 year horizon on ₹1.5L: top 5, 7, 10 or 15, with and without a filter against stocks that just jumped. Its pre-registered rule kept the deployed design, **top 10, 12-1 momentum, every 5 sessions**.
@@ -177,7 +177,7 @@ The live engine is checked against the research simulator: run session by sessio
 - **Recovery** below it: 3 cycles of 5 sessions to close back above the floor, with swing at half risk, A+ setups only and tighter trails.
 - **Killed** if the window runs out or the hard floor is touched: no new swing entries and no momentum buys, while every exit keeps working. A report goes to `state/governor/KILL_REPORT.md` and an alert email is sent. It stays killed until a human deletes `state/governor/GOVERNOR_KILLED`, which re-bases the levels on that day's equity.
 
-Replayed over the live book since October 2026, it would have entered recovery three times, recovered each time within 7 sessions, and never killed.
+Replayed over the live book since October 2026, it would have entered recovery three times, recovered each time within 7 sessions, and never killed. Over 2018–26 it is costly, because a kill also halts momentum buys: from a ₹1,50,000 start it killed in 3 of 8 years, and turned ₹10.3L into ₹1.34L over the full span. Halting swing only (`GovernorConfig.kill_halts`) costs nothing ([`docs/SWING_REVIVAL.md`](docs/SWING_REVIVAL.md) §4).
 
 Exits are never blocked by a breaker. Prices are snapped to the instrument's tick size in the conservative direction: the band table as a fallback, Kite's instrument master when available.
 
