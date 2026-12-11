@@ -113,13 +113,82 @@ holds anything. Nothing about the real book changes.
 
 Pre-registered in `nsebot/research/swing_wf.py` (committed before the first
 run); run on GitHub Actions on every NSE-listed stock's daily bars since
-2016. Results: section 4 below.
+2016 (`gh workflow` input `study=swing_wf`). Results: section 4 below.
 
 ---
 
-## 4 · Results
+## 4 · Results (run 48715731614, 11 Dec 2026)
 
-_Filled in from the Actions run._
+All 2,648 listed NSE symbols returned data; 1,784 were ever liquid. U1 has 256 names and U2 1,755. Data runs to 11 Dec 2026. Every fill pays Zerodha CNC charges and 5 bps slippage a side. **Sentiment is neutral throughout** (no dated archive), so A2 − A1 is the governor alone.
+
+**The three books, 2 Jul 2018 → 11 Dec 2026 (₹1,50,000 each):**
+
+| book | final | CAGR | max DD | Sharpe | Sortino | swing trades | swing win | swing PF | swing avg hold |
+|---|---|---|---|---|---|---|---|---|---|
+| A0 momentum only (today's book) | ₹14,84,392 | +32.0% | −52.9% | 1.15 | 1.63 | — | — | — | — |
+| A1 momentum ₹1.0L + S5 ₹0.5L | ₹10,26,891 | +26.2% | −48.4% | 1.11 | 1.58 | 239 | 38% | 0.57 | 4.3 sessions |
+| A2 A1 + sentiment (neutral) + governor | ₹1,33,954 | −1.4% | −23.2% | −0.33 | −0.44 | 9 | 11% | 0.61 | 3.8 |
+| A2s governor halts swing only | ₹10,38,332 | +26.4% | −46.7% | 1.14 | 1.63 | 9 | 11% | 0.61 | 3.8 |
+
+Momentum made 306–307 round trips, 51% winners, held for about 65 sessions each. A0 reproduces the earlier momentum research (rounds 6–11), which checks the harness.
+
+**The S5 sleeve on its own (₹50,000):**
+
+| run | trades | win | PF | mean net R (t) | net ₹ | charges ₹ | CAGR | max DD |
+|---|---|---|---|---|---|---|---|---|
+| U1, the live list | 239 | 38% | 0.57 | −0.18 (−2.5) | −11,816 | 5,688 | −3.2% | −25.2% |
+| U2, every liquid NSE name | 100 | 27% | 0.24 | −0.31 (−5.6) | −12,292 | 2,432 | −3.4% | −25.9% |
+| U1, 15 bps slippage | 130 | 35% | 0.37 | −0.21 (−3.6) | −11,304 | 3,096 | −3.1% | −25.0% |
+| U1, stop 2.0 × ATR | 230 | 39% | 0.57 | −0.19 (−2.5) | −12,124 | 5,646 | −3.3% | −25.6% |
+| U1, stop 3.0 × ATR | 285 | 39% | 0.62 | −0.16 (−2.6) | −11,818 | 6,689 | −3.2% | −25.2% |
+| S4b as deployed (reference) | 225 | 53% | 0.73 | −0.05 (−1.5) | −12,774 | 7,774 | −3.5% | −27.0% |
+
+- Every continuous run hit the sleeve's 25% drawdown latch and stopped opening trades; on U1 that happened before Aug 2023. The yearly folds below, each with fresh capital, show the latch is not what makes it lose.
+- The loss is not charges: before charges (after slippage), U1 was −₹6,128.
+- 182 of 239 trades were closed as dead (under +0.5R after 5 sessions), for −₹11,676. The 18 held the full 10 sessions made +₹7,578.
+  - That pattern invites tuning the dead-trade rule. It was not tuned: the whole history has now been seen, so any change would be fitted to it, and a new rule needs a new pre-registered test on data that comes later.
+- The conviction tier did not separate winners from losers: A+ −0.12R, A −0.26R, B −0.13R.
+- Stop exits averaged −1.57R, because R is measured from the actual fill. An open that gaps down near the stop shrinks R, and fixed charges then weigh more. In rupees they lost ₹383 each, less than the ₹500 planned. Profit factor and rupee P&L are the robust measures, and they agree.
+
+**Walk-forward folds (a fresh ₹1,50,000 book each July):**
+
+| fold | A0 | A1 | A2 | A1 max DD | A2 max DD | swing trades | swing net ₹ | swing mean R | governor |
+|---|---|---|---|---|---|---|---|---|---|
+| 2018–19 | −7.3% | −6.0% | −10.7% | −23.9% | −23.2% | 21 ⚠ | −1,203 | −0.17 | killed 8 Oct 2018 |
+| 2019–20 | +6.7% | +0.8% | +1.5% | −29.4% | −9.4% | 35 | −5,869 | −0.51 | killed 23 Aug 2019 |
+| 2020–21 | +140.1% | +87.8% | +87.8% | −9.3% | −9.3% | 77 | −4,689 | −0.09 | normal |
+| 2021–22 | +1.1% | +4.6% | +4.6% | −34.9% | −34.9% | 70 | +1,425 | −0.14 | normal |
+| 2022–23 | +31.7% | +19.2% | +19.2% | −24.8% | −24.8% | 35 | −1,135 | −0.06 | normal |
+| 2023–24 | +106.3% | +66.9% | +66.9% | −14.8% | −14.8% | 72 | −2,433 | −0.08 | normal |
+| 2024–25 | +23.6% | +12.5% | +12.5% | −22.1% | −22.1% | 62 | −2,016 | −0.08 | 1 recovery, recovered |
+| 2025–26 | −8.3% | −5.4% | −6.4% | −23.0% | −15.3% | 40 | −1,646 | −0.16 | killed 29 Dec 2025 |
+
+⚠ fewer than 30 trades. Swing lost money in 7 of 8 years and had a negative mean R in all 8. In 5 of 8 years A1 trailed A0: the ₹50,000 earned less in swing than in momentum.
+
+**Underperforming regimes:**
+- Every regime for S5: the 2018–19 smallcap bear, the COVID crash, the 2020–21 boom, the 2022 chop and 2023–26.
+- 2018–19, 2019–20 and 2025–26 for the governed book: the governor killed it in the first drawdown, and the book then forfeited the recovery.
+- Statistically, the fold trade counts (21–77 a year) are too few to judge any single year. The pooled 239 and 100 are enough to reject a positive edge at the usual levels.
+
+**Gate (pre-registered):**
+
+| rule | result | measured |
+|---|---|---|
+| G1 trades | ❌ | 239 closed, but 0 after Aug 2023 (the latch) |
+| G2 edge | ❌ | −0.18R, t −2.5; U2 −0.31R |
+| G3 stability | ❌ | −₹11,816 in 2018–23, nothing in 2023–26; positive in 1 of 8 folds |
+| G4 hurdle | ❌ | −3.2% CAGR against 6.5% |
+| G5 drawdown | ❌ | −25.2% against −20% |
+| G6 costs | ❌ | −0.21R at 15 bps |
+| G7 book | ✅ | A1 −48.4% max DD vs A0 −52.9%; Sharpe 1.11 vs 1.15 |
+
+**Verdict: FAIL.** S5 gets no capital. It runs only as a shadow sleeve, on notional money, so the sentiment layer builds the dated, point-in-time record that a future honest test of sentiment needs. Whether to keep even that running is the owner's call (section 5).
+
+**What the governor costs.** As specified, a kill also halts momentum buys.
+- Started in Jul 2018, the governed book hit the hard floor on 8 Oct 2018 and ended at ₹1,33,954. The same book without the governor ended at ₹10,26,891.
+- Across the folds it killed in 3 of 8 years and beat the ungoverned book once (2019–20, where it sidestepped the COVID crash).
+- Halting only new swing entries (A2s) protects the same thing at no cost to momentum: ₹10,38,332.
+- A ₹1,32,000 hard floor sits 12% under the start. Momentum's ordinary drawdowns are 30–50%, so the momentum-halting kill switch fires in ordinary years, not just rare ones.
 
 ---
 
@@ -135,9 +204,9 @@ _Filled in from the Actions run._
    (`state/shadow/swing/sentiment_log.csv`). A later pre-registered study
    should compare shadow trades by sentiment bucket once ≥ 200 readings on
    traded signals exist.
-4. **Owner decision — what a kill halts.** As specified, a kill halts
-   momentum buys as well as swing entries. Momentum's own history
-   (worst backtest drawdown about −53%) makes a ₹1,32,000 hard floor likely
-   to trip in an ordinary momentum drawdown and then sit in cash until a
-   human resets it. Section 4 measures that cost (A2 against A2s). To make
-   the kill swing-only, set `GovernorConfig.kill_halts = ('swing',)`.
+4. **Owner decision: what a kill halts.** As specified, a kill halts momentum buys as well as swing entries. That is the live default on this branch. Section 4 shows what it costs:
+   - from a ₹1,50,000 start it fired in 3 of 8 years;
+   - over 2018–26 the governed book ended at ₹1,33,954, against ₹10,26,891 ungoverned.
+
+   To halt swing only, set `GovernorConfig.kill_halts = ('swing',)` in `nsebot/config.py`. Recovery mode and the report and alert behave the same either way.
+5. **Owner decision: the shadow sleeve.** S5 failed its gate, so it gets no capital. Keeping it in shadow costs only Actions minutes and builds the sentiment log. Setting swing back to `retired` in `state/sleeves.json` stops it.

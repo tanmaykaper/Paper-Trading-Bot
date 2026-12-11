@@ -450,6 +450,20 @@ A working B4 is behind the market after 6 months almost half the time, so 6 mont
 - Re-applying a rule until it passes is optional stopping. Round 10 said V4 would be decided by a forward test on data from Nov 2026 on, and the checkpoint now sets that bar.
 - Waiting costs little: if V4's lead is real, 6 months of it is worth about 2% of the book.
 
+## Round 12: the swing revival walk-forward (run 48715731614)
+
+Pre-registered in `nsebot/research/swing_wf.py` and committed before the run; details and every table are in [`docs/SWING_REVIVAL.md`](SWING_REVIVAL.md).
+
+- **Design.** S5 pullback-reversal, a successor to S4b that waits for a reversal bar on rising volume and holds 2–10 sessions under a trailing stop. It was run through the live engine on the live 260-name list (U1) and on 1,755 liquid NSE names (U2), Jul 2018 to Dec 2026, with Zerodha charges and 5 bps slippage a side.
+- **S5 has no edge.** On U1: 239 trades, 38% winners, profit factor 0.57, mean −0.18R (t = −2.5), −₹11,816 on ₹50,000. On U2 it is worse: profit factor 0.24, t = −5.6.
+  - It was negative in 7 of 8 July–June folds. Even 2021–22 made ₹1,425 at a negative mean R.
+  - The gross result was negative before any charges.
+  - Stop ±0.5 ATR and 15 bps slippage changed nothing.
+- **Gate.** Failed 6 of 7 rules. Swing stays in shadow and gets no capital.
+- **The governor, as specified, is expensive with momentum.** Killed on 8 Oct 2018 at the ₹1,32,000 hard floor, the FULL book ends at ₹1,33,954, against ₹10,26,891 without the governor.
+  - It killed in 3 of 8 folds, and beat the ungoverned book in 1 of 8.
+  - Limited to halting swing only, it costs nothing: ₹10,38,332.
+
 ## What the evidence supports
 
 1. **Swing: S4b dip reversion is not proven, and round 5 points negative.**
@@ -480,3 +494,7 @@ A working B4 is behind the market after 6 months almost half the time, so 6 mont
    - Round 11 tried 6-1 momentum, faster rebalancing, a tighter hold band, volatility targeting and margin; B4 top 10 stays.
    - Six months of live returns can't settle whether it works: a working B4 trails the market over 6 months 45% of the time.
    - The 6-month checkpoint (31 May 2027) tests whether the live bot trades the research design faithfully, and decides V4 on forward data. On 20 Nov the live book was within 1.4 points of the research replay.
+10. **Swing stays out of the book (round 12).**
+   - S5, the pullback-reversal redesign, lost money after costs in 7 of 8 years and on both universes; the pre-registered gate failed.
+   - It runs only as a shadow sleeve on notional capital, to build the dated sentiment log that no archive provides.
+   - A book-level kill switch that also halts momentum buys turns momentum's ordinary drawdowns into permanent halts (round 12). Limiting it to new swing entries costs nothing.
