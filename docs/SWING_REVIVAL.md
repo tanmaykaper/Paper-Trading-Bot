@@ -206,3 +206,80 @@ Momentum made 306–307 round trips, 51% winners, held for about 65 sessions eac
    traded signals exist.
 4. **Decided (11 Dec 2026): a kill halts swing only.** Halting momentum buys too would have fired in 3 of 8 years from a ₹1,50,000 start, and over 2018–26 ended the book at ₹1,33,954 against ₹10,26,891 (section 4). Momentum keeps its own 55% drawdown latch. `GovernorConfig.kill_halts = ('swing', 'momentum')` opts it back in.
 5. **Owner decision: the shadow sleeve.** S5 failed its gate, so it gets no capital. Keeping it in shadow costs only Actions minutes and builds the sentiment log. Setting swing back to `retired` in `state/sleeves.json` stops it.
+
+## 6 · Why swing loses here, and what the lab found (rounds 1–2, discovery only)
+
+After S5 failed, the owner asked for the cause and a fix rather than a
+verdict. The swing lab (`nsebot/research/swing_lab.py`, `swing_lab2.py`)
+looked only at Jul 2017 – Jun 2022: the fetch stopped there and every array
+was cut there again, so Jul 2022 onward stayed sealed for one confirmatory
+run. Both rounds were committed before they ran. Every company listed by
+30 Jun 2022 was fetched (1,712; 100% returned, 1,011 in the panel).
+
+**Diagnosis (round 1, run 48792210532).** Ten sessions after each trigger,
+excess return over the equal-weight market, clustered by date:
+
+| trigger | 10-session excess | t |
+|---|---|---|
+| S5 pullback-reversal | −1.22% | −3.7 |
+| S4b 3-day dip | +0.23% | 0.9 |
+| breakout (20-day high, volume) | −0.02% | — |
+| 52-week high | −0.12% | — |
+| gap-up | −0.41% | — |
+| short-term winners (top 5-day) | −0.29% | −4.9 |
+| **momentum leaders (top 10% 12-1), any day** | **+0.58%** | **8.7** |
+| leader breakout | +0.92% | 3.1 |
+| leader pullback to EMA-20 | +0.42% | 2.6 |
+| leader volatility-contraction breakout | +0.95% | 2.4 |
+
+Three findings explain S5's loss:
+
+1. **It buys on the wrong side.** Its "reversal bar" fires after the bounce
+   has happened; ten sessions later those stocks trail the market by 1.2%.
+2. **Costs beat short drifts.** A CNC round trip costs 0.48–0.54% at ₹7–10k
+   (STT both legs, stamp, DP ₹15.34, GST). Outside the leaders, no trigger
+   drifts that much in ten sessions.
+3. **Its exits cut the few winners.** 372 of 520 S5 trades left through the
+   dead-trade exit (−₹19,090); the 31 that reached the 10-session limit
+   made +₹14,530.
+
+**The fix the data supports (round 2, run 48795979332).** Trade with the
+leaders' drift and hold long enough for it to beat the cost. Holding time
+was the variable (10/15/20/30 sessions, trail vs plain hold, 24
+configurations). Mean net return a trade:
+
+| design | 10 | 15 | 20 | 30 sessions |
+|---|---|---|---|---|
+| leader pullback, plain hold | +0.82% | +1.23% | +1.49% | +3.19% |
+| leader VCP breakout, plain hold | +0.96% | +1.47% | +3.24% | +4.37% |
+
+Trail exits stayed flat as the hold lengthened. A trail cuts exactly the
+drift the leaders carry.
+
+The mechanical rule (R1 ≥ 100 trades, ≥ 30 per half; R2 t ≥ 2; R3 both halves
+positive; R4 positive at 15 bps; R5 drawdown under 25%; then a plateau check
+on the neighbours) **selected L1: leader pullback, 30-session hold, market
+filter**:
+
+- 200 trades, 46% won, profit factor 1.46.
+- +3.19% net a trade (t 2.46), average hold 22 sessions.
+- 2017–19 +₹6,704, 2020–22 +₹24,643; +2.97% a trade at 15 bps.
+- Sleeve CAGR +10.5%, max drawdown −17.8%, Sharpe 0.91.
+- Every neighbour stayed positive: top 5%/20% leaders, stop 2.0/3.0 ATR, hold 25/35.
+
+Sixty configurations were tried across the two rounds, so a t of 2.5 here is
+weak evidence. The holdout is the test.
+
+**Against momentum (discovery, ₹1,50,000 each):**
+
+| book | CAGR | max DD | 3-month median | 3-month worst decile |
+|---|---|---|---|---|
+| momentum B4 | +32.5% | −48.6% | +7.5% | −17.7% |
+| L1 sleeve alone | +10.5% | −17.8% | +2.3% | −6.3% |
+| momentum ₹1L + L1 ₹50k | +27.2% | −44.0% | +6.8% | −14.7% |
+
+Discovery says L1 is the steadier sleeve, not the faster one. Its bad
+quarters are much shallower, but its typical quarter earns about a third of
+momentum's. Two of its terms are outside the owner's brief and are theirs
+to accept or refuse: holds run 2–30 sessions (22 on average), not 2–10; and
+it does not beat momentum's typical short-run return.
