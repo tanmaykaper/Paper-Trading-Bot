@@ -150,3 +150,24 @@ def test_the_lab_never_sees_a_bar_after_the_discovery_end(tmp_path, monkeypatch)
     assert len(F.dates) > 1000 and F.start < F.end
     assert '## C · Selection' in md and (tmp_path / 'SWING_LAB.md').exists()
     assert INDEX_SYMBOL not in F.symbols
+
+
+def test_a_rate_limited_symbol_is_fetched_again(monkeypatch):
+    calls = []
+
+    def flaky(symbols, start, end):
+        calls.append(list(symbols))
+        return {s: f'bars {s}' for s in symbols if s != 'B' or len(calls) > 1}
+    got = lab.patient(flaky, ['A', 'B', 'C'], '2016-07-01', '2022-07-01', passes=3, wait_s=0)
+    assert got == {'A': 'bars A', 'B': 'bars B', 'C': 'bars C'}
+    assert calls == [['A', 'B', 'C'], ['B']]
+
+
+def test_a_symbol_with_no_bars_in_the_window_costs_only_the_retries():
+    calls = []
+
+    def never(symbols, start, end):
+        calls.append(list(symbols))
+        return {s: 1 for s in symbols if s != 'NEWIPO'}
+    got = lab.patient(never, ['A', 'NEWIPO'], '2016-07-01', '2022-07-01', passes=2, wait_s=0)
+    assert set(got) == {'A'} and calls == [['A', 'NEWIPO'], ['NEWIPO'], ['NEWIPO']]
