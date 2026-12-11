@@ -512,6 +512,14 @@ Pre-registered in `nsebot/research/swing_wf.py` and committed before the run; de
 - The best, a 6-month rank with a 2.5 ATR stop, made +36.5% a year against momentum's +32.5% on the same window. But it fell 40.8%, and its median quarter was +4.0% against momentum's +7.5%.
 - Stops on these names barely cut the drawdown (most sit at the 10% cap). Chandelier trails cut the winners.
 
+## Round 17: post-results drift, dated by NSE (runs 48844233968, 48849973331)
+
+`nsebot/research/earnings_lab.py` and `earnings_confirm.py`, each committed before it ran. Every results filing (to the second) and results board meeting from NSE's APIs: 21,609 results in discovery and 26,223 after, covering 98–100% of eligible names. EAR is the two-session excess reaction (day 0 and day 1); the buy comes at the day-2 open. Details in [`docs/SWING_REVIVAL.md`](SWING_REVIVAL.md) §9.
+
+- **Discovery:** leaders with EAR ≥ +8% beat the market by 6.85% over 40 sessions (t 3.81); reactions under −8% kept falling. No trading design passed: the best made +7.67% a trade, but on 69 trades (R1 needs 100).
+- **Confirmation of that one effect on Jul 2022 – Dec 2026: PASS.** +2.76% over 40 sessions, t 2.57, 357 events, both halves positive, strongest after mid-2024.
+- **Traded on its own it earns little.** +0.99% a trade (t 0.52), CAGR +2.3%. Stops hit 54% of trades in the noisy days after results.
+
 ## What the evidence supports
 
 1. **Swing: S4b dip reversion is not proven, and round 5 points negative.**
@@ -554,3 +562,6 @@ Pre-registered in `nsebot/research/swing_wf.py` and committed before the run; de
    - 101 swing configurations across four rounds. What earns is the strongest stocks (6–12-month relative strength), bought only while the market is above its 50-day average and held for weeks.
    - Early profit-taking, gap and burst chasing, oversold bounces and fast rotation all cost money after charges.
    - That is the momentum engine's design. A swing sleeve built the same way makes money, but less, because 1%-risk sizing keeps part of it in cash.
+13. **Post-results drift is real on NSE, and it is the only confirmed edge that comes from new information rather than price history (round 17).**
+   - Leaders whose results drew a +8% reaction beat the market by about 2.8% over the next 40 sessions out of sample (t 2.6). Bad reactions keep falling.
+   - As a standalone sleeve it earns little, because the days after results are noisy and stops get hit. Its use is as a filter inside strategies that already hold leaders, which needs its own test.
