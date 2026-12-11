@@ -93,13 +93,19 @@ def test_the_hard_floor_kills_at_once_from_normal_or_recovery():
         assert d.regime == KILLED and 'hard floor' in d.reason
 
 
-def test_a_kill_halts_both_sleeves_and_never_their_exits():
+def test_a_kill_halts_swing_only_by_default():
     cfg = GovernorConfig()
-    gov = RiskGovernor(cfg)
-    d = run(gov, [150_000, 130_000])[-1]
-    assert d.halts('swing', cfg) and d.halts('momentum', cfg)
+    assert cfg.kill_halts == ('swing',)
+    d = run(RiskGovernor(cfg), [150_000, 130_000])[-1]
+    assert d.halts('swing', cfg) and d.halts('momentum', cfg) is None
     assert RiskGovernor(cfg).observe(SESSIONS[0], 150_000).halts('swing', cfg) is None
-    assert RiskGovernor(cfg).observe(SESSIONS[0], 139_000).halts('momentum', cfg) is None   # recovery halts nothing
+    assert RiskGovernor(cfg).observe(SESSIONS[0], 139_000).halts('swing', cfg) is None      # recovery halts nothing
+
+
+def test_momentum_can_opt_in_to_the_kill():
+    cfg = GovernorConfig(kill_halts=('swing', 'momentum'))
+    d = run(RiskGovernor(cfg), [150_000, 130_000])[-1]
+    assert d.halts('swing', cfg) and d.halts('momentum', cfg)
 
 
 # ── reset to NORMAL ────────────────────────────────────────────────────────

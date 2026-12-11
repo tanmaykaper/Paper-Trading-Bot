@@ -148,7 +148,12 @@ class GovernorConfig:
     recovery_min_tier: str = 'A+'
     whipsaw_sessions: int = 5                # a re-breach this soon after recovering continues
                                              # the old window instead of opening a fresh one
-    kill_halts: tuple = ('swing', 'momentum')
+    # Which sleeves a kill stops opening positions. Swing only (owner's
+    # decision, 11 Dec 2026): halting momentum buys too turned its ordinary
+    # 30-50% drawdowns into permanent halts — over 2018-26 a governed book
+    # ended at Rs 1.34L against Rs 10.3L (docs/SWING_REVIVAL.md section 4).
+    # Momentum keeps its own 55% drawdown latch. Add 'momentum' to opt in.
+    kill_halts: tuple = ('swing',)
     latch_file: str = 'GOVERNOR_KILLED'
 
     def __post_init__(self):

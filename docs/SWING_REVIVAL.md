@@ -83,7 +83,7 @@ order* a setup is taken — never its size.
 |---|---|---|
 | NORMAL | equity ≥ ₹1,40,000 | risk x1.0 (1% a trade), tier B and up |
 | RECOVERY | equity < ₹1,40,000 | a window of 3 cycles x 5 sessions (the momentum rebalance period), counting the breach session; swing risk x0.5, A+ setups only, tighter trails on every open swing position. Closing back at or above the floor resets to NORMAL; a re-breach within 5 sessions of a reset resumes the old window instead of buying a new one |
-| KILLED | window spent below the floor, or equity ≤ ₹1,32,000 at any close | no new entries in swing *and* momentum buys; every open position keeps its stops and exits; `state/governor/KILL_REPORT.md` written and an email alert sent. Latched: recovery does not lift it. Deleting `state/governor/GOVERNOR_KILLED` lifts it and re-bases the levels on that day's equity |
+| KILLED | window spent below the floor, or equity ≤ ₹1,32,000 at any close | no new swing entries (momentum keeps trading under its own 55% latch: owner's decision, 11 Dec 2026, after section 4); every open position keeps its stops and exits; `state/governor/KILL_REPORT.md` written and an email alert sent. Latched: recovery does not lift it. Deleting `state/governor/GOVERNOR_KILLED` lifts it and re-bases the levels on that day's equity |
 
 Re-running a session replaces its mark without double-counting; sessions out
 of order are an error; NaN equity is refused; a kill is final for its
@@ -204,9 +204,5 @@ Momentum made 306–307 round trips, 51% winners, held for about 65 sessions eac
    (`state/shadow/swing/sentiment_log.csv`). A later pre-registered study
    should compare shadow trades by sentiment bucket once ≥ 200 readings on
    traded signals exist.
-4. **Owner decision: what a kill halts.** As specified, a kill halts momentum buys as well as swing entries. That is the live default on this branch. Section 4 shows what it costs:
-   - from a ₹1,50,000 start it fired in 3 of 8 years;
-   - over 2018–26 the governed book ended at ₹1,33,954, against ₹10,26,891 ungoverned.
-
-   To halt swing only, set `GovernorConfig.kill_halts = ('swing',)` in `nsebot/config.py`. Recovery mode and the report and alert behave the same either way.
+4. **Decided (11 Dec 2026): a kill halts swing only.** Halting momentum buys too would have fired in 3 of 8 years from a ₹1,50,000 start, and over 2018–26 ended the book at ₹1,33,954 against ₹10,26,891 (section 4). Momentum keeps its own 55% drawdown latch. `GovernorConfig.kill_halts = ('swing', 'momentum')` opts it back in.
 5. **Owner decision: the shadow sleeve.** S5 failed its gate, so it gets no capital. Keeping it in shadow costs only Actions minutes and builds the sentiment log. Setting swing back to `retired` in `state/sleeves.json` stops it.
