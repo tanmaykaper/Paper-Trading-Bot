@@ -182,3 +182,22 @@ def test_the_symbol_list_stops_at_the_discovery_end():
             'BOND,Some Bond,N1,06-OCT-2008,10\n')
     assert lab.listed_by(text, lab.DISCOVERY_END) == ['EDGE', 'NODATE', 'OLDCO']
     assert lab.listed_by('<html>blocked</html>', lab.DISCOVERY_END) is None
+
+
+def test_round_two_neighbours_step_the_hold_both_ways():
+    from nsebot.research import swing_lab2 as lab2
+    ex = next(x for x in lab2.exits() if x.name == 'HOLD 20')
+    labels = [label for label, _, _ in lab2.neighbours(lab.Spec('LPB'), ex)]
+    assert labels == ['leaders top 5%', 'leaders top 20%', 'stop 2 x ATR', 'stop 3 x ATR', 'time exit 15',
+                      'time exit 25']
+    assert len(lab2.exits()) == 8 and {x.max_hold for x in lab2.exits()} == {10, 15, 20, 30}
+
+
+def test_round_two_runs_sealed_on_synthetic_data(tmp_path, monkeypatch):
+    from nsebot.research import swing_lab2 as lab2
+    monkeypatch.setattr(lab, 'MIN_SCORED', 10)
+    monkeypatch.delenv('GITHUB_STEP_SUMMARY', raising=False)
+    names = [f'X{i}' for i in range(30)]
+    md = lab2.run(str(tmp_path), fetch=lambda s, a, b: _synthetic(list(s), '2016-07-01', '2023-03-31'),
+                  get_list=lambda: (names, 'synthetic'), primary=['X0'])
+    assert '## 4 · The short-run question' in md and '→ 2022-06-30' in md
