@@ -80,17 +80,45 @@ def _sentiment(cfg, ledger_dir):
                                  log_path=os.path.join(ledger_dir, 'sentiment_log.csv'))
 
 
+LEADER_REFETCH_WAIT_S = 60              # one patient second pass for symbols Yahoo throttled
+
+
+def _leader_universe(prov, cfg, ledger, held):
+    """L1 ranks every liquid NSE stock, so it fetches the whole list (cached
+    in the sleeve's own folder), with one second pass for what Yahoo
+    throttled. Returns (universe, resolved share of the list, note)."""
+    import time
+
+    from .listing import nse_equities
+    listed, note = nse_equities(os.path.join(ledger.dir, 'nse_equity_list.json'), cfg.momentum.series,
+                                cfg.momentum.list_max_age_days)
+    symbols = list(dict.fromkeys(listed + held))
+    universe = prov.daily(symbols, lookback_days=420)
+    missing = [s for s in symbols if s not in universe]
+    if missing and len(missing) < len(symbols):
+        logger.info(f'{len(missing)} symbols missing — one more pass in {LEADER_REFETCH_WAIT_S}s')
+        time.sleep(LEADER_REFETCH_WAIT_S)
+        universe.update(prov.daily(missing, lookback_days=420))
+    resolved = sum(1 for s in listed if s in universe) / max(len(listed), 1)
+    return universe, resolved, note
+
+
 def cmd_swing(args):
     from . import book_governor
-    from .config import swing_pullback_config
+    from .config import SWING_STRATEGIES
     from .data import YahooProvider
     from .engine.market_view import DailyMarket, completed_session
     from .engine.swing import SwingEngine
-    from .signals import PullbackSignalEngine
+    from .listing import ListUnavailable
+    from .signals import LeaderPullbackSignalEngine, PullbackSignalEngine
     from .universe import INDEX_SYMBOL, SWING_UNIVERSE
 
-    cfg = swing_pullback_config()
     plan = sleeves.load(os.path.join(args.state, 'sleeves.json'))
+    strategy = (plan.get('swing') or {}).get('strategy', 'pullback')
+    if strategy not in SWING_STRATEGIES:
+        logger.error(f'unknown swing strategy {strategy!r} in sleeves.json (known: {sorted(SWING_STRATEGIES)})')
+        return 4
+    cfg = SWING_STRATEGIES[strategy]()
     shadow = sleeves.is_shadow('swing', plan)
     if shadow:
         # Rule: no live execution before the walk-forward gate and the shadow
@@ -107,21 +135,33 @@ def cmd_swing(args):
                     sleeves.capital('swing', plan, _capital('swing')))
     broker = _broker(args.broker)
     held = [p.symbol for p in ledger.positions] + [p['spec']['symbol'] for p in ledger.state['pending']]
-    symbols = list(dict.fromkeys(SWING_UNIVERSE + held))
     prov = YahooProvider()
-    universe = prov.daily(symbols, lookback_days=400)
-    index = prov.daily([INDEX_SYMBOL], lookback_days=400).get(INDEX_SYMBOL)
-    resolved = len(universe) / max(len(symbols), 1)
-    if index is None or resolved < MIN_RESOLVED:
+    if strategy == 'leader':
+        index = prov.daily([INDEX_SYMBOL], lookback_days=420).get(INDEX_SYMBOL)
+        try:
+            universe, resolved, _ = _leader_universe(prov, cfg, ledger, held) if index is not None else ({}, 0.0, '')
+        except ListUnavailable as e:
+            logger.error(f'no NSE equity list: {e}')
+            send_email('nsebot swing — NO EQUITY LIST', f'{e}\n\nState left untouched.')
+            return 3
+        need, n_symbols = cfg.momentum.min_resolved, 'the NSE list'
+        engine = LeaderPullbackSignalEngine(cfg.leader)
+    else:
+        symbols = list(dict.fromkeys(SWING_UNIVERSE + held))
+        universe = prov.daily(symbols, lookback_days=400)
+        index = prov.daily([INDEX_SYMBOL], lookback_days=400).get(INDEX_SYMBOL)
+        resolved, need, n_symbols = len(universe) / max(len(symbols), 1), MIN_RESOLVED, f'{len(symbols)} symbols'
+        engine = PullbackSignalEngine(cfg.pullback)
+    if index is None or resolved < need:
         msg = (f'market data unusable: index {"missing" if index is None else "ok"}, '
-               f'{len(universe)}/{len(symbols)} symbols — state left untouched')
+               f'{resolved:.0%} of {n_symbols} returned data (need {need:.0%}) — state left untouched')
         logger.error(msg)
         send_email('nsebot swing — DATA FAILURE', msg)
         return 3
     missing_held = sorted(set(held) - set(universe))
     if missing_held:
         logger.warning(f'no data for held/pending {missing_held} — their bars are processed next run')
-    market = DailyMarket(universe, index, PullbackSignalEngine(cfg.pullback))
+    market = DailyMarket(universe, index, engine)
     asof = completed_session(index)
     if asof is None:
         logger.error('no completed session in the index data')
@@ -131,6 +171,7 @@ def cmd_swing(args):
                       governor=book_governor.reader(args.state, cfg.governor),
                       exclude=lambda _asof: book_governor.held_elsewhere(args.state, 'momentum')).run(market, asof)
     rep['shadow'] = shadow
+    rep['strategy'] = strategy
     md = swing_report(rep, ledger.contributed)
     print(md)
     job_summary(md)
