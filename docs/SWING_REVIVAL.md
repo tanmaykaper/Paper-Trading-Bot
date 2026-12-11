@@ -495,3 +495,57 @@ because sizing each trade to 1% risk keeps part of it in cash.
 
 **Changes:** none to the live engine. L1 stays the shadow sleeve; the two
 labs are research only.
+
+## 9 · Earnings: post-results drift, dated by NSE (11 Dec 2026)
+
+The owner asked for the earnings test next. NSE's own APIs (results
+filings with the second they were disseminated, and results board
+meetings) dated 21,609 results in discovery and 26,223 on Jul 2022 – Dec
+2026, covering 98–100% of eligible names every year.
+- The reaction (EAR) is the stock's excess return over the equal-weight
+  market across day 0 and day 1.
+- Day 0 is the dissemination session, or the next one after 15:30.
+- The buy comes at the day-2 open, never earlier.
+
+**Discovery (`earnings_lab.py`, run 48844233968; the first attempt, run
+48843326490, stopped when NSE refused the stock list).**
+- Strong reactions drift on.
+  - Leaders (top 30% by 12-1) with EAR ≥ +8% beat the market by 6.85% over
+    the next 40 sessions (145 events, t 3.81).
+  - All names with EAR ≥ +8%: +1.24% (t 1.25).
+  - Reactions under −8% kept falling: −2.78% (t −2.48).
+- 12 trading designs; none passed.
+  - The best, leaders with EAR ≥ 8% held 40 sessions, made +7.67% a trade
+    (t 2.15), with both halves positive. But it had only 69 trades, and R1
+    needs 100.
+
+**Confirmation of the effect (`earnings_confirm.py`, run 48849973331).** One
+hypothesis, fixed before the run: leaders' EAR ≥ +8% results beat the
+market over 40 sessions, with t ≥ 2, both halves positive and ≥ 60 events.
+
+| window | events | 20 sessions | 40 sessions | t (40) |
+|---|---|---|---|---|
+| Jul 2022 – Dec 2026 | 357 | +1.35% | **+2.76%** | **2.57** |
+| before Jul 2024 | 124 | +0.07% | +1.24% | 0.69 |
+| from Jul 2024 | 233 | +2.10% | +3.73% | 2.79 |
+
+- **PASS.** The drift is real on NSE, but it is smaller than discovery
+  suggested (+2.8% vs +6.9%).
+- Unlike L1 and VCP, it was strongest after mid-2024.
+- The window also showed drift in both directions for all names:
+  - EAR ≥ +4%: about +1.2–1.4% over 40 sessions (t 2.1–2.9).
+  - EAR under −8%: −1.7% (t −2.8).
+
+**Traded on its own, it still earns little.**
+- The trading version made +0.99% a trade over 89 trades (t 0.52), a
+  +2.3% CAGR.
+- The days right after results are noisy (the first 5–10 sessions are
+  slightly negative), so L1's stop is hit on 54% of trades, at −11.3% on
+  average.
+- The 46% that reach the 40-session exit make +15.4% each.
+
+The effect is confirmed, but a standalone 1%-risk sleeve can't harvest it.
+It is better used as information inside the strategies that hold leaders
+anyway: preferring names with strong results reactions, and leaving names
+whose results were hit hard. That is a new design and needs its own test.
+Nothing in the live engine changed.
