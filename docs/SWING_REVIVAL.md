@@ -9,6 +9,19 @@ trading for real until walk-forward evidence says so.
 This document is the record: what was wrong, what was built, what the
 evidence says, and what is left for the owner to decide.
 
+**Where it stands (11 Dec 2026).**
+- **S5 failed** its walk-forward gate (section 4).
+- **The lab found why.** Swing buys bounces that fade, and a ~0.5% round
+  trip outweighs every short-horizon drift except the momentum leaders'
+  (section 6).
+- **Its replacement, L1** (a leader pullback held up to 30 sessions),
+  **passed a sealed holdout:** 192 trades, +3.08% net a trade, t 2.13
+  (section 7).
+- **But it made almost nothing since Jul 2024,** and it does not beat
+  momentum's short-run returns. It only has shallower bad quarters.
+- **L1 now runs in shadow on paper.** Capital is the owner's decision
+  (section 5).
+
 ---
 
 ## 1 · Diagnosis (read-only audit, before any code changed)
@@ -205,7 +218,12 @@ Momentum made 306–307 round trips, 51% winners, held for about 65 sessions eac
    should compare shadow trades by sentiment bucket once ≥ 200 readings on
    traded signals exist.
 4. **Decided (11 Dec 2026): a kill halts swing only.** Halting momentum buys too would have fired in 3 of 8 years from a ₹1,50,000 start, and over 2018–26 ended the book at ₹1,33,954 against ₹10,26,891 (section 4). Momentum keeps its own 55% drawdown latch. `GovernorConfig.kill_halts = ('swing', 'momentum')` opts it back in.
-5. **Owner decision: the shadow sleeve.** S5 failed its gate, so it gets no capital. Keeping it in shadow costs only Actions minutes and builds the sentiment log. Setting swing back to `retired` in `state/sleeves.json` stops it.
+5. **Owner decision: the shadow sleeve.** S5 failed its gate, so it gets no capital. Keeping it in shadow costs only Actions minutes and builds the sentiment log. Setting swing back to `retired` in `state/sleeves.json` stops it. *Superseded 11 Dec 2026: the shadow sleeve runs L1 (section 7).*
+6. **Owner decisions on L1 (section 7).**
+   - **Capital.** It passed its holdout. The forward-record rule in item 1 still applies: ≥ 40 closed shadow trades with a positive mean, about a year at L1's pace. Its flat 2024–26 is the reason not to shortcut that rule.
+   - **Holding window.** Holds run 2–30 sessions, 21 on average, not the 2–10 originally asked for. Every 2–10 session design lost money after costs (section 6).
+   - **Risk per trade.** 1.0%. 1.5% did worse under the 5% total-risk cap (section 7).
+   - **What to expect.** L1 steadies the book; it does not out-earn momentum.
 
 ## 6 · Why swing loses here, and what the lab found (rounds 1–2, discovery only)
 
@@ -283,3 +301,96 @@ quarters are much shallower, but its typical quarter earns about a third of
 momentum's. Two of its terms are outside the owner's brief and are theirs
 to accept or refuse: holds run 2–30 sessions (22 on average), not 2–10; and
 it does not beat momentum's typical short-run return.
+
+## 7 · The sealed holdout: L1 on Jul 2022 – Dec 2026 (run 48803616550, 11 Dec 2026)
+
+L1 was built into the live engine first (`nsebot/signals/leader.py`,
+`config.swing_leader_config()`). A test confirms the live signal fires on
+exactly the lab rule's stocks and days, with the same stops and order. The
+study and its gate were committed before any bar after 30 Jun 2022 was
+looked at (`nsebot/research/swing_holdout.py`, commit 02dcc83), and it ran
+once.
+
+Coverage was 100% of today's 2,648 listed symbols (1,707 in the panel). The
+replay used the live SwingEngine with its cap stack and breakers, momentum's
+names excluded, neutral sentiment, Zerodha charges and 5 bps slippage.
+
+**Verdict: PASS on all six rules — narrowly on two.**
+
+| rule | result |
+|---|---|
+| H1 trades | 192 closed (84 before Jul 2024, 108 after) |
+| H2 edge | +3.08% net a trade, **t 2.13** (needs 2.0) |
+| H3 halves | **+₹33,280, then +₹412** |
+| H4 costs | +2.91% a trade at 15 bps a side |
+| H5 drawdown | sleeve max −21.3% (limit −25%), latch never fired |
+| H6 replica | the lab's own simulator: +₹18,890 on 198 trades (+2.04% a trade, t 1.63) |
+
+| run | trades | win | PF | net / trade | net ₹ | costs ₹ | CAGR | max DD | Sharpe | Sortino |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **L1, 1.0% risk (the test)** | 192 | 45% | 1.44 | +3.08% | +33,692 | 5,963 | +13.5% | −21.3% | 1.08 | 1.57 |
+| L1, 1.5% risk | 181 | 44% | 1.32 | +2.31% | +25,976 | 5,966 | +10.6% | −19.5% | 0.80 | 1.16 |
+| L1, lab replica | 198 | 43% | 1.26 | +2.04% | +18,890 | 5,814 | +8.4% | −22.1% | 0.71 | 0.98 |
+
+Where the money came from: 100 trades held the full 30 sessions (87% won,
++₹1,06,192) and 92 were stopped (−₹72,500). The edge is the hold. Average
+hold was 21.5 sessions.
+
+**Year by year (Jul–Jun):**
+
+| year | L1 sleeve | momentum ₹1.5L | book (mom ₹1L + L1) | L1 trades | L1 net ₹ |
+|---|---|---|---|---|---|
+| 2022-23 | +18.3% | +31.7% | +26.1% | 35 | +5,234 |
+| 2023-24 | +44.8% | +98.7% | +81.4% | 49 | +28,046 |
+| 2024-25 | −1.3% | +39.0% | +29.5% | 43 | −2,898 |
+| 2025-26 | +2.1% | +7.1% | +9.4% | 40 | +1,667 |
+| 2026-27 to date | +0.6% | +33.0% | +33.5% | 25 ⚠ too few | +1,643 |
+
+**Flags — read these before giving it money:**
+
+- **It has made almost nothing since Jul 2024.** 108 trades netted ₹412.
+  Nearly all of the profit came from the 2023–24 small- and mid-cap rally.
+  The gate passed, but the recent regime is flat. The forward record has to
+  show the edge is still there.
+- **The evidence is thin.** t = 2.13 on the live engine and 1.63 on the
+  lab's replica, after 60 configurations were searched in discovery. Each
+  year holds only 35–49 trades.
+- **Survivorship.** Companies delisted since 2022 are missing from today's
+  list, which flatters every long strategy here, momentum included.
+- **1.5% risk is worse here, not better.** The 5% cap on total open risk
+  fits only about three full positions at 1.5%. The book becomes more
+  concentrated rather than larger. Raising that cap to 7.5% would put more
+  total money at risk, and it was not tested.
+- **It never tripped the governor.** In this window, momentum + L1 never
+  fell below ₹1,40,000.
+
+**The short-run question, defined before the run.** L1 beats momentum in the
+short run only if its median rolling 63-session return AND its 10th
+percentile are both higher than momentum's on ₹1,50,000.
+
+| curve | CAGR | max DD | Sharpe | 21d median | 21d p10 | 63d median | 63d p10 | 63d % up | 126d median |
+|---|---|---|---|---|---|---|---|---|---|
+| L1 sleeve | +13.5% | −21.3% | 1.08 | +0.9% | −4.4% | +1.3% | −6.7% | 57% | +3.5% |
+| momentum ₹1.5L | +46.0% | −33.2% | 1.51 | +4.1% | −9.0% | +11.1% | −13.7% | 69% | +17.2% |
+| book: mom ₹1L + L1 ₹50k | +40.0% | −28.8% | 1.60 | +3.5% | −7.6% | +9.5% | −11.5% | 70% | +14.9% |
+
+**Answer: no.** L1's typical quarter earned +1.3% against momentum's +11.1%.
+Only its bad quarters are better: the worst tenth lost 6.7% against 13.7%.
+Adding it to the book gave a shallower drawdown (−28.8% vs −33.2%) and a
+slightly higher Sharpe (1.60 vs 1.51), and cost 6 points of CAGR
+(40.0% vs 46.0%).
+
+No swing design tested (S4b, S5, and the lab's 60 configurations)
+produced short-run returns above momentum's under the owner's cost and
+risk rules. The reason is structural:
+- Momentum holds ten names fully invested.
+- A 1%-risk swing sleeve with five slots is rarely fully invested.
+- Each trade pays ~0.5% in round-trip charges.
+
+**What changed, 11 Dec 2026.**
+- The shadow sleeve now runs L1 instead of S5 (`state/sleeves.json`,
+  `"strategy": "leader"`). It is paper only, on ₹50,000 notional capital.
+- It ranks every liquid NSE stock, so its run fetches the whole NSE list
+  each session. Until now only the momentum rebalance did that.
+- Sentiment keeps its confluence/veto role and keeps building the dated log.
+- Nothing is in the book, and no money moves.

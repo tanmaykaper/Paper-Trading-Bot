@@ -35,7 +35,7 @@ concurrency:
 jobs:
   swing:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45                 # L1 fetches the whole NSE list, like a momentum rebalance
     permissions:
       contents: write
     steps:

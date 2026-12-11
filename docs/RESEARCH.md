@@ -464,6 +464,36 @@ Pre-registered in `nsebot/research/swing_wf.py` and committed before the run; de
   - It killed in 3 of 8 folds, and beat the ungoverned book in 1 of 8.
   - Limited to halting swing only, it costs nothing: ₹10,38,332.
 
+## Round 13: the swing lab, discovery only (runs 48792210532, 48795979332)
+
+`nsebot/research/swing_lab.py` and `swing_lab2.py`, each committed before it ran. The data was cut at 30 Jun 2022 and Jul 2022 onward stayed sealed. Every company listed by then was fetched (1,712; 100% returned). Details are in [`docs/SWING_REVIVAL.md`](SWING_REVIVAL.md) §6.
+
+- **Why swing loses here.**
+  - S5's trigger fires after the bounce: 10 sessions later the stock trails the market by 1.2% (t −3.7).
+  - A CNC round trip costs 0.48–0.54%. No 10-session drift outside momentum leaders is that large: leaders +0.58% over the market (t 8.7); breakouts, 52-week highs, gaps and short-term winners zero or negative.
+  - S5's dead-trade exit closed 372 of its 520 trades for −₹19,090.
+- **The fix is the hold.** Leader setups earn more the longer they are held. Pullback: +0.82% a trade at 10 sessions, +3.19% at 30. Trailing exits stay flat as the hold lengthens.
+- **Selected mechanically (R1–R5 plus neighbour plateau): L1.** A top-10% 12-1 leader touching EMA-20, with the market filter, a 2.5 × ATR stop, out after 30 sessions.
+  - 200 trades, +3.19% net a trade (t 2.46).
+  - Both halves positive; sleeve CAGR +10.5%, max DD −17.8%.
+  - 60 configurations were tried, so t 2.5 is weak evidence.
+
+## Round 14: L1's sealed holdout (run 48803616550)
+
+`nsebot/research/swing_holdout.py`, committed before any post-Jun-2022 bar was looked at, run once through the live SwingEngine. Jul 2022 – Dec 2026, every one of the 2,648 symbols on today's list, Zerodha charges, 5 bps slippage. Details in [`docs/SWING_REVIVAL.md`](SWING_REVIVAL.md) §7.
+
+- **PASS on all six rules.**
+  - 192 trades, 45% won, PF 1.44, +3.08% net a trade, t 2.13.
+  - +2.91% a trade at 15 bps.
+  - Max DD −21.3%, CAGR +13.5% on the ₹50,000 sleeve.
+  - The lab's replica: +2.04% a trade (t 1.63).
+- **But the edge is concentrated.** +₹33,280 before Jul 2024, +₹412 after (108 trades): 2024–25 −1.3%, 2025–26 +2.1%.
+- **It does not beat momentum in the short run** (defined before the run).
+  - 63-session median +1.3% against momentum's +11.1%.
+  - Its worst decile is better: −6.7% against −13.7%.
+  - Momentum ₹1L + L1 ₹50k: 40.0% CAGR, −28.8% DD, Sharpe 1.60, against momentum alone at 46.0%, −33.2%, 1.51.
+- **1.5% risk did worse** (+10.6% CAGR). The 5% total-risk cap leaves room for about three positions at that size.
+
 ## What the evidence supports
 
 1. **Swing: S4b dip reversion is not proven, and round 5 points negative.**
@@ -498,3 +528,7 @@ Pre-registered in `nsebot/research/swing_wf.py` and committed before the run; de
    - S5, the pullback-reversal redesign, lost money after costs in 7 of 8 years and on both universes; the pre-registered gate failed.
    - It runs only as a shadow sleeve on notional capital, to build the dated sentiment log that no archive provides.
    - A book-level kill switch that also halts momentum buys turns momentum's ordinary drawdowns into permanent halts (round 12). Limiting it to new swing entries costs nothing.
+11. **L1 is the first swing design with out-of-sample evidence, and it is modest (rounds 13–14).**
+   - It passed a sealed holdout, but made almost nothing after mid-2024 and earns a fraction of momentum's short-run return.
+   - It replaces S5 in the shadow sleeve (paper, ₹50,000 notional).
+   - Capital waits for ≥ 40 forward trades with a positive mean, and then the owner's decision.
