@@ -72,13 +72,16 @@ LEVELS = [(-np.inf, 0.0, '< 0%'), (0.0, 0.5, '0–50%'), (0.5, 1.0, '50–100%')
 # Book simulator
 # ═════════════════════════════════════════════════════════════════════════════
 def rotate(P, score, eligible, n=10, band=None, every=5, capital=ROTATION_CAPITAL,
-           buy_ok=None, sell_ok=None, buy_filter=None, log=False):
-    """experiments.simulate_rotation plus two things it does not do: a filter
+           buy_ok=None, sell_ok=None, buy_filter=None, log=False, slippage_bps=0.0):
+    """experiments.simulate_rotation plus things it does not do: a filter
     that gates BUYS only (a holding still leaves on the rank band or on
-    eligibility, as in B4), and an optional log of the shares held at the
-    start of each session. With buy_filter=None it reproduces
+    eligibility, as in B4), an optional log of the shares held at the start
+    of each session, and optional slippage on every fill (buys pay
+    `slippage_bps` over the open, sales receive that much under it, as the
+    paper broker does). With buy_filter=None and no slippage it reproduces
     simulate_rotation exactly (tests/test_diagnosis.py)."""
     o, c = P.a['open'], P.a['close']
+    slip = float(slippage_bps) / 1e4
     T, N = c.shape
     band = band or 3 * n
     cash, qty = capital, np.zeros(N, dtype=int)
@@ -102,7 +105,7 @@ def rotate(P, score, eligible, n=10, band=None, every=5, capital=ROTATION_CAPITA
         for j in np.flatnonzero(qty > 0):
             if (not valid[j] or rank[j] >= band) and np.isfinite(o[t + 1, j]) \
                     and (sell_ok is None or sell_ok[t + 1, j]):
-                v = qty[j] * o[t + 1, j]
+                v = qty[j] * o[t + 1, j] * (1 - slip)
                 fee = DEFAULT_CHARGES.cnc(0.0, v)
                 cash += v - fee
                 costs += fee
@@ -115,7 +118,7 @@ def rotate(P, score, eligible, n=10, band=None, every=5, capital=ROTATION_CAPITA
             if qty[j] > 0 or not np.isfinite(o[t + 1, j]) or (buy_ok is not None and not buy_ok[t + 1, j]) \
                     or (buy_filter is not None and not buy_filter[t, j]):
                 continue
-            px = o[t + 1, j]
+            px = o[t + 1, j] * (1 + slip)
             q = int(min(target, cash) // px)
             if q < 1:
                 continue
