@@ -3,24 +3,24 @@
 <!-- progress:start — drawn by scripts/progress.py after every bot run; edits here are overwritten -->
 ## How the money is doing
 
-**₹1,44,624 in your pocket**, from ₹1,50,000 put in on 5 Oct 2026 (−3.58%), at the close on 2 Dec 2026.
+**₹1,43,683 in your pocket**, from ₹1,50,000 put in on 5 Oct 2026 (−4.21%), at the close on 11 Dec 2026.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/progress/chart-dark.svg">
-  <img alt="Line chart of the money in your pocket after charges and tax, from ₹1,50,000 on 5 Oct 2026 to ₹1,44,624 on 2 Dec 2026." src="docs/progress/chart-light.svg">
+  <img alt="Line chart of the money in your pocket after charges and tax, from ₹1,50,000 on 5 Oct 2026 to ₹1,43,683 on 11 Dec 2026." src="docs/progress/chart-light.svg">
 </picture>
 
 That is what the three bots' paper trades would have left you with as real trades, had you sold everything at that close: after Zerodha's charges and slippage on every trade, the cost of selling the open positions, and income tax on the profit.
 
-| Bot | Since | Value | Return | Change on 2 Dec | Closed trades | Open now |
+| Bot | Since | Value | Return | Change on 11 Dec | Closed trades | Open now |
 |---|---|---|---|---|---|---|
-| Momentum | 5 Oct 2026 | ₹1,45,123 | −5.48% | +₹1,760 | 3 | 10 |
+| Momentum | 5 Oct 2026 | ₹1,44,040 | −6.18% | −₹2,975 | 4 | 10 |
 | Swing (retired; its paper test is below) | 5 Oct 2026 | ₹0 | +3.36% | ₹0 | 4 | 0 |
 | Intraday (retired) | 9 Oct 2026 | ₹0 | −11.84% | ₹0 | 75 | 0 |
-| **All three** | | **₹1,45,123** | **−3.25%** | +₹1,760 | 82 | 10 |
-| Selling the open positions | | −₹356 | | | | |
-| Tax on the profit | | −₹143 | | | | |
-| **In your pocket** | | **₹1,44,624** | **−3.58%** | | | |
+| **All three** | | **₹1,44,040** | **−3.97%** | −₹2,975 | 83 | 10 |
+| Selling the open positions | | −₹357 | | | | |
+| Tax on the profit | | ₹0 | | | | |
+| **In your pocket** | | **₹1,43,683** | **−4.21%** | | | |
 
 <sub>Value is cash plus open positions at the close, after the charges already paid. A bot's return is time-weighted, so money moved between bots counts as neither profit nor loss; a retired bot's cash moves to momentum once it is flat (state/sleeves.json). Tax is 20.8% on delivery profits (short-term capital gains) and 31.2% on intraday profits (speculative income at the top slab); a loss pays none. Dividends and tax-year boundaries are not modelled. Updated by each bot after its run.</sub>
 
@@ -33,7 +33,8 @@ That is what the three bots' paper trades would have left you with as real trade
 
 A lean NSE trading engine with three modes that share one risk core. **Since 3 Nov 2026 the whole book runs one of them, momentum**; the other two were retired ([`state/sleeves.json`](state/sleeves.json)) and handed their cash to it. **Since 11 Dec 2026 swing runs again as a shadow sleeve** on ₹50,000 of notional capital outside the book, with sentiment as confluence and veto and a book-level risk governor.
 - Since 12 Dec 2026 its design is E1, the earnings swing: buy a momentum leader the morning after its quarterly results drew a strong reaction, and hold up to 40 sessions. A daily feed reads NSE's results filings.
-- E1 made +2.83% net a trade on 2022–26 but failed its clean check on 2014–17, and a book running it beside momentum typically made less than momentum alone. It gets no real capital until its forward record earns it ([`docs/SWING_REVIVAL.md`](docs/SWING_REVIVAL.md) §10–12).
+- It trades its own ₹50,000 of paper money, separate from the book, and its returns have their own table above. Momentum runs exactly as before.
+- E1 made +2.83% net a trade on 2022–26 but failed its clean check on 2014–17, and a book running it beside momentum typically made less than momentum alone ([`docs/SWING_REVIVAL.md`](docs/SWING_REVIVAL.md) §10–12).
 
 | Mode | Status | Product | Data | When it runs | Strategy |
 |---|---|---|---|---|---|
