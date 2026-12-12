@@ -41,6 +41,7 @@ from .intraday import IntradaySignalEngine    # noqa: E402
 from .reversion import ReversionSignalEngine  # noqa: E402
 from .pullback import PullbackSignalEngine    # noqa: E402
 from .leader import LeaderPullbackSignalEngine  # noqa: E402
+from .earnings import EarningsSignalEngine      # noqa: E402
 
 __all__ = ['Signal', 'SwingSignalEngine', 'IntradaySignalEngine', 'ReversionSignalEngine',
-           'PullbackSignalEngine', 'LeaderPullbackSignalEngine']
+           'PullbackSignalEngine', 'LeaderPullbackSignalEngine', 'EarningsSignalEngine']

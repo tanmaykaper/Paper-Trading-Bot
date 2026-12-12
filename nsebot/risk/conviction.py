@@ -15,6 +15,10 @@ setup is taken.
       trend_aligned   EMA-50 above EMA-200
       top_leader      12-1 momentum in the top 5% of the market
       strong_close    closed in the top quarter of the bar's range
+    E1 earnings drift (signals/earnings.py)
+      trend_aligned   EMA-50 above EMA-200
+      top_leader      12-1 momentum in the top 10% of the market
+      strong_reaction results reaction (EAR) of +8% or more
     3 points -> A+, 2 -> A, 0-1 -> B. A signal without quality points (S4b)
     is B.
 
@@ -35,7 +39,8 @@ from dataclasses import dataclass
 TIERS = ('C', 'B', 'A', 'A+')
 VETO = 'VETO'
 QUALITY_POINTS = ('trend_aligned', 'strong_volume', 'strong_close')
-POINTS_BY_TRIGGER = {'leader_pullback': ('trend_aligned', 'top_leader', 'strong_close')}
+POINTS_BY_TRIGGER = {'leader_pullback': ('trend_aligned', 'top_leader', 'strong_close'),
+                     'earnings_drift': ('trend_aligned', 'top_leader', 'strong_reaction')}
 
 
 @dataclass(frozen=True)

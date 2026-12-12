@@ -34,6 +34,10 @@ With cfg.swing_strategy == 'pullback' (S5, Dec 2026) step 4 adds, in order:
 A held name with vetoing news also trails tighter from the next bar. S4b
 ('reversion') ignores all of this and runs exactly as researched.
 
+cfg.swing_strategy == 'earnings' (E1, Dec 2026) runs exactly as L1 does
+(signals ranked by their results reaction, the tier a filter only, no
+regime cap), with the NSE results calendar fed to its signal engine.
+
 cfg.swing_strategy == 'leader' (L1, Dec 2026) runs the same four steps with
 three differences, each the lab's tested rule: signals are ranked by 12-1
 momentum with the tier as a filter only (a tier-first sort would reorder the
@@ -83,7 +87,7 @@ class SwingEngine:
         self.sizing, self.exits = cfg.swing_sizing, cfg.swing_exits
         self.strategy = getattr(cfg, 'swing_strategy', 'reversion')
         self.pullback = self.strategy == 'pullback'
-        self.governed = self.strategy in ('pullback', 'leader')   # locks, sentiment, tiers, governor
+        self.governed = self.strategy in ('pullback', 'leader', 'earnings')   # locks, sentiment, tiers, governor
         tight = getattr(cfg, 'swing_tight_exits', None)
         self.tight_exits = (self.exits if not self.governed else tight if tight is not None
                             else tightened(self.exits))
@@ -371,7 +375,7 @@ class SwingEngine:
                 continue
             graded.append((cv.rank, sig))
         report['conviction'] = [(s.symbol, s.features.get('tier')) for s in signals if s.symbol not in locked]
-        if self.strategy == 'leader':                # L1: the tested ranking; the tier only filters
+        if self.strategy in ('leader', 'earnings'):  # L1, E1: the tested ranking; the tier only filters
             graded.sort(key=lambda t: -t[1].score)
         else:
             graded.sort(key=lambda t: (-t[0], -t[1].score))
