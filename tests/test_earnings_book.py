@@ -111,11 +111,42 @@ def test_an_early_window_without_dated_results_is_void(tmp_path, monkeypatch):
 
 def test_a_runner_nse_refuses_is_void_within_minutes_not_hours(tmp_path, monkeypatch):
     monkeypatch.delenv('GITHUB_STEP_SUMMARY', raising=False)
+    monkeypatch.setattr(B, 'PRIOR_CALENDAR', str(tmp_path / 'none.csv'))
     asked = []
 
     def fetch(*a, **k):
-        raise AssertionError('no prices are fetched once NSE has refused the runner')
+        raise AssertionError('no prices are fetched without a calendar')
     md = B.run(str(tmp_path), fetch=fetch, get_list=lambda: ([], 'synthetic'),
                probe=lambda: B.nse_answers(get=lambda url: asked.append(url), wait=0))
     assert 'VOID' in md and 'refused' in md and len(asked) == B.PROBE_TRIES
     assert B.nse_answers(get=lambda url: {'data': []}, wait=0)
+
+
+def test_the_saved_calendar_carries_the_study_when_nse_refuses(tmp_path, monkeypatch):
+    names = [f'X{i}' for i in range(40)]
+    _calendar(names, start='2017-04-01')[0].to_csv(tmp_path / 'saved.csv', index=False)
+    monkeypatch.setattr(B, 'PRIOR_CALENDAR', str(tmp_path / 'saved.csv'))
+    monkeypatch.setattr(E, 'fetch_calendar', lambda *a, **k: (_ for _ in ()).throw(AssertionError('NSE asked')))
+    monkeypatch.setattr(L1, 'MIN_SCORED', 10)
+    monkeypatch.delenv('GITHUB_STEP_SUMMARY', raising=False)
+    md = B.run(str(tmp_path / 'out'), fetch=_fetch, get_list=lambda: (names, 'synthetic'), isins={},
+               probe=lambda: False)
+    assert 'NSE refused this runner' in md
+    a, c = md.split('## C ·')[0], md.split('## C ·')[1].split('## D ·')[0]
+    assert '| reference — ' in a and 'VOID' not in a                    # selection ran on the saved calendar
+    assert 'VOID' in c                                                  # the early window has no dates
+
+
+def test_nse_is_asked_only_for_the_months_the_saved_calendar_lacks(tmp_path, monkeypatch):
+    names = [f'X{i}' for i in range(5)]
+    prior = _calendar(names, start='2017-04-01')[0]
+    asked = []
+
+    def fetch_calendar(start, end, **k):
+        asked.append((pd.Timestamp(start), pd.Timestamp(end)))
+        return _calendar(names, start='2011-10-01', end='2017-03-31')
+    monkeypatch.setattr(E, 'fetch_calendar', fetch_calendar)
+    ev, failed, note = B.calendar_now(pd.Timestamp('2026-12-12'), probe=lambda: True, prior=prior)
+    assert asked == [(B.CAL_FROM, pd.Timestamp('2017-03-31'))]
+    assert ev['when'].min() < pd.Timestamp('2012-01-01') and len(ev) == len(prior) + 5 * 22
+    assert 'fetched from NSE now' in note and failed == []

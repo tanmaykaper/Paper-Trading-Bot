@@ -46,6 +46,11 @@ list; then nothing is confirmed. Caveat stated now: today's NSE list misses
 companies delisted since 2012, which flatters every long strategy, more so
 the further back the window.
 
+CALENDAR (added after the first two runs, rules unchanged): NSE refused
+both runners, so results from Apr 2017 on are dated from the calendar the
+earnings lab fetched (its run's saved artifact), and NSE is asked only for
+Oct 2011 - Mar 2017. If NSE still refuses, the early window is VOID.
+
 REPORTED, NOT A TEST: the selected design and the reference on Jul 2022 -
 Dec 2026, a window already seen (L1, VCP, and the earnings effect itself);
 each window's short-run comparison against the ₹1.5L momentum book,
@@ -83,6 +88,9 @@ BOOK_INR = 147_000.0
 PROBE_URL = E.NSE_API + '/corporate-board-meetings?index=equities&from_date=01-08-2018&to_date=31-08-2018'
 PROBE_TRIES, PROBE_WAIT_S = 3, 60
 GIVE_UP = 24                    # refusals in a row that end a calendar pass (a year of both endpoints)
+PRIOR_RUN = 48844233968         # the earnings lab's run; its artifact holds NSE's calendar from Apr 2017
+PRIOR_CALENDAR = 'prior_results/results_calendar.csv'
+PRIOR_FROM = E.CAL_FROM         # 2017-04-01
 
 
 @dataclass(frozen=True)
@@ -216,28 +224,65 @@ def nse_answers(get=None, tries=PROBE_TRIES, wait=PROBE_WAIT_S):
     return False
 
 
-def run(out_dir, fetch=None, get_list=None, calendar=None, isins=None, probe=None):
+def load_prior(path=None):
+    """NSE's calendar as the earnings lab fetched it (Apr 2017 on), or None."""
+    path = path or PRIOR_CALENDAR
+    try:
+        df = pd.read_csv(path, dtype={'symbol': str, 'isin': str, 'source': str}, keep_default_na=False)
+        df['when'] = pd.to_datetime(df['when'])
+        return df[['symbol', 'isin', 'when', 'source']]
+    except (OSError, KeyError, ValueError) as e:
+        logger.info(f'  no saved calendar at {path}: {type(e).__name__}')
+        return None
+
+
+def calendar_now(today, probe=None, prior=None):
+    """(events, failed month-requests, a sentence on where they came from),
+    or None when there is no calendar at all. The saved calendar covers Apr
+    2017 on; NSE is asked only for what it lacks, and only if it answers."""
+    prior = load_prior() if prior is None else prior
+    answers = (probe or nse_answers)()
+    if prior is None:
+        if not answers:
+            return None
+        ev, failed = E.fetch_calendar(CAL_FROM, today, give_up=GIVE_UP)
+        return ev, failed, f'fetched from NSE now, {CAL_FROM.date()} on'
+    lo = pd.Timestamp(prior['when'].min()).date()
+    src = f'{len(prior):,} records from {lo} saved by the earnings lab (run {PRIOR_RUN})'
+    if not answers:
+        return prior, [], src + f'; NSE refused this runner, so nothing before {PRIOR_FROM.date()} is dated'
+    early, failed = E.fetch_calendar(CAL_FROM, PRIOR_FROM - pd.Timedelta(days=1), give_up=GIVE_UP)
+    ev = pd.concat([early, prior], ignore_index=True).drop_duplicates()
+    return ev, failed, src + f'; {len(early):,} from {CAL_FROM.date()} to {PRIOR_FROM.date()} fetched from NSE now'
+
+
+def run(out_dir, fetch=None, get_list=None, calendar=None, isins=None, probe=None, prior=None):
     from ..universe import INDEX_SYMBOL
 
     fetch = fetch or L1.gentle_fetch
     os.makedirs(out_dir, exist_ok=True)
-    if calendar is None and not (probe or nse_answers)():
-        md = ('# Earnings book — VOID\n\nNSE refused every request from this runner, so the results calendar '
-              'could not be fetched. Nothing was measured; the run may be repeated.\n')
-        _save(out_dir, md, [])
-        return md
     today = pd.Timestamp.today().normalize()
+    if calendar is None:
+        got = calendar_now(today, probe, prior)
+        if got is None:
+            md = ('# Earnings book — VOID\n\nNSE refused every request from this runner and no saved calendar was '
+                  'found, so no result could be dated. Nothing was measured; the run may be repeated.\n')
+            _save(out_dir, md, [])
+            return md
+        ev, failed, cal_note = got
+    else:
+        (ev, failed), cal_note = calendar(), 'supplied'
     end = (today + pd.Timedelta(days=1)).strftime('%Y-%m-%d')
     listed, note = (get_list or (lambda: E.current_list(out_dir)))()
     listed = list(dict.fromkeys(listed))
-    logger.info(f'results calendar {CAL_FROM.date()} to {today.date()}')
-    ev, failed = (calendar or (lambda: E.fetch_calendar(CAL_FROM, today, give_up=GIVE_UP)))()
+    logger.info(f'results calendar: {cal_note}')
     isins = E.isin_map() if isins is None else isins
     logger.info(f'  {len(ev)} records; {len(failed)} month-requests failed; fetching {len(listed)} symbols')
     raw = L1.patient(fetch, listed, EARLY_FETCH, end)
     index_df = L1.patient(fetch, [INDEX_SYMBOL], EARLY_FETCH, end)[INDEX_SYMBOL]
     price_cov = sum(1 for s in listed if s in raw) / max(len(listed), 1)
-    head = {'note': note, 'price_cov': price_cov, 'n_listed': len(listed), 'n_cal': len(ev), 'failed': failed}
+    head = {'note': note, 'price_cov': price_cov, 'n_listed': len(listed), 'n_cal': len(ev), 'failed': failed,
+            'cal_note': cal_note}
     if price_cov < L3.MIN_COVERAGE:
         md = (f'# Earnings book — VOID\n\nOnly {price_cov:.1%} of {len(listed)} listed symbols returned prices '
               f'(needs {L3.MIN_COVERAGE:.0%}). Nothing was measured; the run may be repeated.\n')
@@ -346,7 +391,8 @@ def report(head, disc, early, late):
     md = ['# Earnings book — the post-results drift held as a broad book', '',
           f"Pre-registered (module docstring, committed before this run). List: {head['note']}; "
           f"{head['price_cov']:.1%} of {head['n_listed']} symbols returned prices. Results calendar: "
-          f"{head['n_cal']:,} NSE records, {len(head['failed'])} month-requests failed.", '']
+          f"{head['n_cal']:,} NSE records ({head.get('cal_note', '')}); {len(head['failed'])} month-requests "
+          'failed.', '']
     pick = disc['pick']['s'] if disc.get('pick') else None
     md += window_section(disc, '## A · Selection window, Jul 2017 – Jun 2022', L1.HALF, 2017, focus=pick)
     md += ['## B · Selection', '']
