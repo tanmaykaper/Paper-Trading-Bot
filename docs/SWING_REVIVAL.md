@@ -31,6 +31,11 @@ evidence says, and what is left for the owner to decide.
   wide stops (section 10), it made about +11% a year on 2022–26, against
   +2.3% for the tight-stop version. But it failed its clean check on
   2014–17 and still made well under half of momentum's return.
+- **E1, that book, runs on main from 12 Dec 2026** on its own ₹50,000 of
+  paper money, logged separately from the book, with a daily NSE results
+  feed (section 12). Momentum is unchanged.
+- **Standing aside around Budgets and election results did not help**
+  (section 13), so E1 has no such rule.
 
 ---
 
@@ -716,3 +721,49 @@ neutral; none was in the tested numbers):
 (about 195 in 4½ years on 2022–26). A forward record of 40 closed trades
 therefore takes about a year. It goes live only when the branch is merged
 to main, because the scheduled runs use main.
+
+---
+
+## 13 · The Budget and election rule (run 48969019692, 12 Dec 2026)
+
+The owner asked whether the swing should stand aside around events that
+move the whole market. `event_guard.py`, committed before it ran, replays
+the earnings book (§10) with and without a guard. **EV2** blocks fills on an
+event session and the one before it; **EV5** blocks four sessions before
+and the event session. The events are the 17 Budgets and 3 general-election
+result days since 2014. RBI policy days were left out: no complete list of
+meeting dates could be verified.
+
+The rule fixed in advance: adopt EV2 only if its net over the three windows
+is at least the unguarded book's and no window's drawdown is deeper.
+
+| window | rule | trades | net / trade | net ₹ | CAGR | max DD |
+|---|---|---|---|---|---|---|
+| Jun 2014 – Jun 2017 | none | 55 | −0.67% | −1,278 | −1.2% | −13.6% |
+| | EV2 | 55 | −0.67% | −1,278 | −1.2% | −13.6% |
+| | EV5 | 54 | −0.38% | −328 | −0.6% | −11.8% |
+| Jul 2017 – Jun 2022 | none | 203 | +3.90% | +40,570 | +13.1% | −24.9% |
+| | EV2 | 200 | +3.62% | +34,620 | +11.5% | −30.7% |
+| | EV5 | 195 | +3.94% | +38,651 | +12.6% | −32.8% |
+| Jul 2022 – Dec 2026 | none | 195 | +2.83% | +27,684 | +11.0% | −17.4% |
+| | EV2 | 197 | +3.05% | +30,100 | +11.8% | −18.0% |
+| | EV5 | 190 | +3.64% | +36,876 | +13.9% | −20.3% |
+
+**Verdict: not adopted.**
+- EV2 made ₹63,441 over the three windows against ₹66,976 without it, and
+  its drawdown was deeper in 2017–22 and 2022–26.
+- The trades the guard stops did lose money (−5.0% and −2.6% a trade under
+  EV2). But there were only 10 in each window, and the money they freed
+  went into later trades that did no better.
+- EV5 made more in total (₹75,199) but deepened the worst fall in both
+  later windows (−32.8% and −20.3%). It was a reported variant, not the
+  rule fixed in advance; adopting it now would be choosing after seeing the
+  results.
+
+**How the market moves on these days:** the typical move on an event day
+was 0.93% either way, against 0.66% on an ordinary session. On average
+the market fell 0.41% on the day and rose 2.50% over the next five
+sessions, led by the 2024 election (−7.1%, then +11.6%). With 17 events
+that average is mostly noise, but it gives no reason to stand aside.
+Three Budgets fell on a weekend special session that the price data lacks
+(2015, 2020, 2026), so those rows show the next trading day.
