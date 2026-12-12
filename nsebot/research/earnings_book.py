@@ -57,6 +57,7 @@ import dataclasses
 import logging
 import os
 import sys
+import time
 from dataclasses import dataclass
 from types import SimpleNamespace
 
@@ -79,6 +80,9 @@ EARLY_FETCH, CAL_FROM = '2011-01-01', pd.Timestamp('2011-10-01')
 EARLY_FROM, EARLY_END, EARLY_HALF = pd.Timestamp('2012-07-01'), pd.Timestamp('2017-06-30'), pd.Timestamp('2015-01-01')
 BOOK_RISK = 0.015
 BOOK_INR = 147_000.0
+PROBE_URL = E.NSE_API + '/corporate-board-meetings?index=equities&from_date=01-08-2018&to_date=31-08-2018'
+PROBE_TRIES, PROBE_WAIT_S = 3, 60
+GIVE_UP = 24                    # refusals in a row that end a calendar pass (a year of both endpoints)
 
 
 @dataclass(frozen=True)
@@ -197,17 +201,37 @@ def window(F, ev, isins, specs, a, b, split, raw_label):
     return out
 
 
-def run(out_dir, fetch=None, get_list=None, calendar=None, isins=None):
+def nse_answers(get=None, tries=PROBE_TRIES, wait=PROBE_WAIT_S):
+    """Does NSE's API answer this machine? Some runners are refused outright
+    (403 on every request); asking 366 month-requests of one burns the
+    job's two hours for nothing."""
+    s = None if get else E._session()
+    get = get or (lambda url: E._get_json(s, url))
+    for i in range(tries):
+        if get(PROBE_URL) is not None:
+            return True
+        if i < tries - 1:
+            logger.info(f'  NSE refused the probe; asking again in {wait}s')
+            time.sleep(wait)
+    return False
+
+
+def run(out_dir, fetch=None, get_list=None, calendar=None, isins=None, probe=None):
     from ..universe import INDEX_SYMBOL
 
     fetch = fetch or L1.gentle_fetch
     os.makedirs(out_dir, exist_ok=True)
+    if calendar is None and not (probe or nse_answers)():
+        md = ('# Earnings book — VOID\n\nNSE refused every request from this runner, so the results calendar '
+              'could not be fetched. Nothing was measured; the run may be repeated.\n')
+        _save(out_dir, md, [])
+        return md
     today = pd.Timestamp.today().normalize()
     end = (today + pd.Timedelta(days=1)).strftime('%Y-%m-%d')
     listed, note = (get_list or (lambda: E.current_list(out_dir)))()
     listed = list(dict.fromkeys(listed))
     logger.info(f'results calendar {CAL_FROM.date()} to {today.date()}')
-    ev, failed = (calendar or (lambda: E.fetch_calendar(CAL_FROM, today)))()
+    ev, failed = (calendar or (lambda: E.fetch_calendar(CAL_FROM, today, give_up=GIVE_UP)))()
     isins = E.isin_map() if isins is None else isins
     logger.info(f'  {len(ev)} records; {len(failed)} month-requests failed; fetching {len(listed)} symbols')
     raw = L1.patient(fetch, listed, EARLY_FETCH, end)

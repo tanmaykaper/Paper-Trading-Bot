@@ -150,3 +150,15 @@ def test_the_saved_list_stands_in_when_nse_refuses_the_runner(tmp_path, monkeypa
     saved.write_text(json.dumps({'fetched': str(today), 'symbols': [f'S{i}' for i in range(400)]}))
     syms, note = E.current_list(str(tmp_path / 'out'), saved=str(saved), get=lambda url: None)
     assert len(syms) == 400 and 'saved NSE list' in note
+
+
+def test_a_long_run_of_refusals_ends_the_pass_early():
+    asked = []
+
+    def get(url):
+        asked.append(url)
+        return {'data': [FILING]} if 'from_date=01-01-2018' in url else None
+    ev, failed = E.fetch_calendar('2018-01-01', '2018-12-31', get=get, pause=0, retry_wait=0, give_up=4)
+    assert len(ev) == 1
+    assert len(asked) == 2 + 4 + 4                       # Jan; four refusals; the retry pass stops after four too
+    assert len(failed) == 22
