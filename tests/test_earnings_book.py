@@ -107,3 +107,15 @@ def test_an_early_window_without_dated_results_is_void(tmp_path, monkeypatch):
     md = _run(tmp_path, monkeypatch, '2017-04-01')
     early = md.split('## C ·')[1].split('## D ·')[0]
     assert 'VOID' in early and '**Confirmed: no — the window is VOID.**' in early
+
+
+def test_a_runner_nse_refuses_is_void_within_minutes_not_hours(tmp_path, monkeypatch):
+    monkeypatch.delenv('GITHUB_STEP_SUMMARY', raising=False)
+    asked = []
+
+    def fetch(*a, **k):
+        raise AssertionError('no prices are fetched once NSE has refused the runner')
+    md = B.run(str(tmp_path), fetch=fetch, get_list=lambda: ([], 'synthetic'),
+               probe=lambda: B.nse_answers(get=lambda url: asked.append(url), wait=0))
+    assert 'VOID' in md and 'refused' in md and len(asked) == B.PROBE_TRIES
+    assert B.nse_answers(get=lambda url: {'data': []}, wait=0)

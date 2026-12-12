@@ -196,9 +196,11 @@ def _records(payload):
     return []
 
 
-def fetch_calendar(start, end, get=None, pause=1.0, retry_wait=RETRY_WAIT_S):
+def fetch_calendar(start, end, get=None, pause=1.0, retry_wait=RETRY_WAIT_S, give_up=None):
     """(events DataFrame [symbol, isin, when, source], month-requests that
-    failed). A refused month is asked again once, after a pause."""
+    failed). A refused month is asked again once, after a pause. With
+    `give_up`, that many refusals in a row end the attempt: the rest count
+    as failed rather than each being asked."""
     s = None if get else _session()
     get = get or (lambda url: _get_json(s, url))
     urls = {'filings': NSE_API + '/corporates-financial-results?index=equities&period=Quarterly'
@@ -211,13 +213,19 @@ def fetch_calendar(start, end, get=None, pause=1.0, retry_wait=RETRY_WAIT_S):
         todo += [(m.strftime('%Y-%m'), w, m.strftime('%d-%m-%Y'), b.strftime('%d-%m-%Y')) for w in urls]
     rows, failed = [], []
     for attempt in range(2):
-        failed = []
-        for month, what, a, b in todo:
+        failed, streak = [], 0
+        for k, (month, what, a, b) in enumerate(todo):
+            if give_up and streak >= give_up:
+                logger.info(f'  {streak} refusals in a row; not asking for the other {len(todo) - k}')
+                failed += todo[k:]
+                break
             payload = get(urls[what].format(a=a, b=b))
             if payload is None:
                 failed.append((month, what, a, b))
+                streak += 1
             else:
                 rows += parse[what](payload)
+                streak = 0
             if pause:
                 time.sleep(pause)
         if not failed or attempt == 1:
