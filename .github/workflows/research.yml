@@ -25,12 +25,12 @@ on:
   workflow_dispatch:
     inputs:
       study:
-        description: 'backtest | checkpoint | fast | diagnosis | growth | phase5 | phase5_diag | phase5b | symbol_check | momentum_replay | momentum_phase | hurdle | attribution | experiments | event_study | swing_wf | swing_lab | swing_lab2 | swing_holdout | swing_lab3 | swing_lab4 | earnings_probe | earnings_lab | earnings_confirm | earnings_book'
+        description: 'backtest | checkpoint | fast | diagnosis | growth | phase5 | phase5_diag | phase5b | symbol_check | momentum_replay | momentum_phase | hurdle | attribution | experiments | event_study | swing_wf | swing_lab | swing_lab2 | swing_holdout | swing_lab3 | swing_lab4 | earnings_probe | earnings_lab | earnings_confirm | earnings_book | book_outlook'
         default: 'backtest'
 
 permissions:
   contents: read
-  actions: read                  # earnings_book reads the earnings lab's saved results calendar
+  actions: read                  # earnings_book and book_outlook read the earnings lab's saved results calendar
 
 jobs:
   test:
@@ -63,8 +63,8 @@ jobs:
         run: |
           pip install --upgrade pip
           pip install -r requirements.txt
-      - name: Saved NSE results calendar (earnings_book only)
-        if: ${{ github.event.inputs.study == 'earnings_book' }}
+      - name: Saved NSE results calendar (earnings_book, book_outlook)
+        if: ${{ github.event.inputs.study == 'earnings_book' || github.event.inputs.study == 'book_outlook' }}
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
@@ -78,7 +78,7 @@ jobs:
         run: |
           case "$STUDY" in
             backtest) python -m nsebot backtest --out research_results ;;
-            checkpoint|fast|diagnosis|growth|phase5|phase5_diag|phase5b|symbol_check|momentum_replay|momentum_phase|hurdle|attribution|experiments|event_study|swing_wf|swing_lab|swing_lab2|swing_holdout|swing_lab3|swing_lab4|earnings_probe|earnings_lab|earnings_confirm|earnings_book) python -m "nsebot.research.$STUDY" --out research_results ;;
+            checkpoint|fast|diagnosis|growth|phase5|phase5_diag|phase5b|symbol_check|momentum_replay|momentum_phase|hurdle|attribution|experiments|event_study|swing_wf|swing_lab|swing_lab2|swing_holdout|swing_lab3|swing_lab4|earnings_probe|earnings_lab|earnings_confirm|earnings_book|book_outlook) python -m "nsebot.research.$STUDY" --out research_results ;;
             *) echo "unknown study: $STUDY" && exit 1 ;;
           esac
       - uses: actions/upload-artifact@v4
