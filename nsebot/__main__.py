@@ -97,15 +97,17 @@ def _last_chance(now=None):
     return lo <= now.time() < hi
 
 
-def _leader_universe(prov, cfg, ledger, held):
-    """L1 ranks every liquid NSE stock, so it fetches the whole list (cached
-    in the sleeve's own folder), with one second pass for what Yahoo
-    throttled. Returns (universe, resolved share of the list, note)."""
+def _leader_universe(prov, cfg, ledger, held, shared_lists=()):
+    """L1 and E1 rank every liquid NSE stock, so they fetch the whole list
+    (cached in the sleeve's own folder; when NSE refuses, the freshest saved
+    copy, its own or one of `shared_lists`), with one second pass for what
+    Yahoo throttled. Returns (universe, resolved share of the list, note)."""
     import time
 
     from .listing import nse_equities
     listed, note = nse_equities(os.path.join(ledger.dir, 'nse_equity_list.json'), cfg.momentum.series,
-                                cfg.momentum.list_max_age_days)
+                                cfg.momentum.list_max_age_days, also=tuple(shared_lists))
+    logger.info(f'NSE list: {note}')
     symbols = list(dict.fromkeys(listed + held))
     universe = prov.daily(symbols, lookback_days=420)
     missing = [s for s in symbols if s not in universe]
@@ -164,7 +166,9 @@ def cmd_swing(args):
     if strategy in ('leader', 'earnings'):
         index = prov.daily([INDEX_SYMBOL], lookback_days=420).get(INDEX_SYMBOL)
         try:
-            universe, resolved, _ = _leader_universe(prov, cfg, ledger, held) if index is not None else ({}, 0.0, '')
+            shared = [os.path.join(args.state, 'momentum', 'nse_equity_list.json')]    # refreshed by every momentum run
+            universe, resolved, _ = (_leader_universe(prov, cfg, ledger, held, shared) if index is not None
+                                     else ({}, 0.0, ''))
         except ListUnavailable as e:
             logger.error(f'no NSE equity list: {e}')
             send_email('nsebot swing — NO EQUITY LIST', f'{e}\n\nState left untouched.')

@@ -1,5 +1,6 @@
 import dataclasses
 import json
+import os
 
 import numpy as np
 import pandas as pd
@@ -521,3 +522,16 @@ def test_phase_runs_delay_the_first_rebalance_and_the_study_renders(tmp_path):
 
     report = momentum_phase.run(str(tmp_path), fetch=fetch, get_list=lambda: (sorted(u), 'fake list'))
     assert 'Nifty sessions (live)' in report and '0 stock-trading dates are not Nifty sessions' in report
+
+
+def test_a_sleeve_without_its_own_list_reads_the_freshest_shared_copy(tmp_path):
+    mine, theirs = str(tmp_path / 'swing' / 'list.json'), str(tmp_path / 'momentum' / 'list.json')
+    nse_equities(theirs, get=lambda url: _equity_l(), today='2026-12-10')
+    syms, note = nse_equities(mine, get=lambda url: None, today='2026-12-12', also=(theirs,))
+    assert len(syms) == 320 and 'from 2026-12-10' in note and "momentum's copy" in note
+    assert not os.path.exists(mine)                                    # read only: the shared copy is not copied
+    nse_equities(mine, get=lambda url: _equity_l(), today='2026-12-11')
+    _, note = nse_equities(mine, get=lambda url: None, today='2026-12-12', also=(theirs,))
+    assert 'from 2026-12-11' in note and "momentum's" not in note       # the fresher one wins
+    with pytest.raises(ListUnavailable, match='no saved list'):
+        nse_equities(str(tmp_path / 'x.json'), get=lambda url: None, also=(str(tmp_path / 'y.json'),))
