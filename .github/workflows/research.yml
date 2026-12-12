@@ -30,6 +30,7 @@ on:
 
 permissions:
   contents: read
+  actions: read                  # earnings_book reads the earnings lab's saved results calendar
 
 jobs:
   test:
@@ -62,6 +63,15 @@ jobs:
         run: |
           pip install --upgrade pip
           pip install -r requirements.txt
+      - name: Saved NSE results calendar (earnings_book only)
+        if: ${{ github.event.inputs.study == 'earnings_book' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: research-results
+          path: prior_results
+          run-id: 48844233968        # the earnings lab's run: NSE's calendar from Apr 2017
+          github-token: ${{ github.token }}
       - name: Signal research on real NSE data
         env:
           STUDY: ${{ github.event.inputs.study || (github.event_name == 'schedule' && 'checkpoint') || 'backtest' }}
