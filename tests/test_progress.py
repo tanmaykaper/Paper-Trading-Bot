@@ -22,8 +22,8 @@ from nsebot.costs import DEFAULT_CHARGES  # noqa: E402
 README = '# title\n\n<!-- progress:start -->\n<!-- progress:end -->\n\nThe rest.\n'
 
 
-def write_bot(root, mode, rows, capital=50_000.0, positions=0, trades=0):
-    d = os.path.join(root, 'state', mode)
+def write_bot(root, mode, rows, capital=50_000.0, positions=0, trades=0, folder='state'):
+    d = os.path.join(root, folder, mode)
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, 'state.json'), 'w') as fh:
         json.dump({'mode': mode, 'initial_cash': capital, 'positions': [{}] * positions}, fh)
@@ -218,3 +218,27 @@ def test_bots_that_race_each_other_all_land_and_the_readme_shows_all_of_them(tmp
     for row in ('| Momentum | 6 Oct 2026 | ₹50,300 |', '| Swing | 6 Oct 2026 | ₹50,100 |',
                 '| Intraday | 6 Oct 2026 | ₹50,200 |'):
         assert row in text, row
+
+
+def test_a_shadow_sleeve_gets_its_own_table_outside_the_book_total(tmp_path):
+    (tmp_path / 'README.md').write_text(README)
+    write_bot(tmp_path, 'momentum', [('2026-12-14', 1_44_000, 10, 1_40_000), ('2026-12-15', 1_45_000, 10, 1_41_000)],
+              capital=1_44_000, positions=10)
+    (tmp_path / 'state' / 'sleeves.json').write_text(json.dumps({
+        'momentum': {'status': 'active'},
+        'swing': {'status': 'shadow', 'capital': 50000, 'strategy': 'earnings'}}))
+    P.main(str(tmp_path))
+    text = (tmp_path / 'README.md').read_text()
+    assert '| Earnings swing (E1) | not started | ₹50,000 | ₹50,000 | — | — | ₹50,000 | 0 | 0 |' in text
+    write_bot(tmp_path, 'swing', [('2026-12-14', 50_000, 0, 0), ('2026-12-15', 50_600, 2, 10_000)],
+              positions=2, trades=1, folder=os.path.join('state', 'shadow'))
+    P.main(str(tmp_path))
+    text = (tmp_path / 'README.md').read_text()
+    row = next(x for x in text.splitlines() if x.startswith('| Earnings swing (E1) |'))
+    assert row.startswith('| Earnings swing (E1) | 14 Dec 2026 | ₹50,000 | ₹50,600 | +1.20% | +₹600 on 15 Dec | ')
+    assert row.endswith('| 1 | 2 |')
+    left = P.inr(50_600 - (c := P.selling_cost('swing', 10_000, 2)) - P.STCG_TAX * (600 - c))
+    assert f'| {left} |' in row
+    book = next(x for x in text.splitlines() if x.startswith('| **All three**'))
+    assert '**₹2,45,000**' in book          # momentum + the two empty ledgers; the test's ₹50,600 is not in it
+    assert '| Swing (retired; its paper test is below) | not started |' in text
