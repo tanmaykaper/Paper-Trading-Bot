@@ -146,7 +146,7 @@ def test_l1_keeps_the_risk_rules():
     assert z.max_positions == 5 and z.max_portfolio_heat_pct == 0.05 and z.max_cost_r == 0.15
     assert cfg.swing_breakers.max_consecutive_losses == 3 and cfg.swing_breakers.resume_size_mult == 0.5
     assert cfg.governor.recovery_min_tier == 'A+'
-    assert set(SWING_STRATEGIES) == {'pullback', 'leader'}
+    assert set(SWING_STRATEGIES) == {'pullback', 'leader', 'earnings'}
 
 
 # ═════════════════════════════════════════════════════════════════════════════

@@ -81,6 +81,20 @@ def _sentiment(cfg, ledger_dir):
 
 
 LEADER_REFETCH_WAIT_S = 60              # one patient second pass for symbols Yahoo throttled
+LAST_CHANCE_IST = ('05:30', '09:15')     # the morning runs before the open: process even without the feed
+
+
+def _last_chance(now=None):
+    """Is this the last scheduled swing run before the next open (or a manual
+    one)? Then the session is processed even when NSE's results feed failed,
+    with no new earnings entries; earlier runs wait for a later one instead."""
+    from .market import IST
+    if os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch':
+        return True
+    now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz=IST)
+    now = now.tz_localize(IST) if now.tzinfo is None else now.tz_convert(IST)
+    lo, hi = (pd.Timestamp(x).time() for x in LAST_CHANCE_IST)
+    return lo <= now.time() < hi
 
 
 def _leader_universe(prov, cfg, ledger, held):
@@ -110,7 +124,7 @@ def cmd_swing(args):
     from .engine.market_view import DailyMarket, completed_session
     from .engine.swing import SwingEngine
     from .listing import ListUnavailable
-    from .signals import LeaderPullbackSignalEngine, PullbackSignalEngine
+    from .signals import EarningsSignalEngine, LeaderPullbackSignalEngine, PullbackSignalEngine
     from .universe import INDEX_SYMBOL, SWING_UNIVERSE
 
     plan = sleeves.load(os.path.join(args.state, 'sleeves.json'))
@@ -136,7 +150,18 @@ def cmd_swing(args):
     broker = _broker(args.broker)
     held = [p.symbol for p in ledger.positions] + [p['spec']['symbol'] for p in ledger.state['pending']]
     prov = YahooProvider()
-    if strategy == 'leader':
+    feed = None
+    if strategy == 'earnings':
+        from . import results_feed
+        from .market import IST
+        calendar, feed = results_feed.refresh(ledger.dir, pd.Timestamp.now(tz=IST).date())
+        logger.info(f'results feed: {feed.detail}')
+        if not feed.ok and not _last_chance():
+            logger.warning('results feed incomplete — leaving this session to a later scheduled run')
+            job_summary(f'### nsebot swing (earnings)\n\nResults feed incomplete ({feed.detail}); '
+                        'the session waits for a later scheduled run. State untouched.\n')
+            return 0
+    if strategy in ('leader', 'earnings'):
         index = prov.daily([INDEX_SYMBOL], lookback_days=420).get(INDEX_SYMBOL)
         try:
             universe, resolved, _ = _leader_universe(prov, cfg, ledger, held) if index is not None else ({}, 0.0, '')
@@ -145,7 +170,10 @@ def cmd_swing(args):
             send_email('nsebot swing — NO EQUITY LIST', f'{e}\n\nState left untouched.')
             return 3
         need, n_symbols = cfg.momentum.min_resolved, 'the NSE list'
-        engine = LeaderPullbackSignalEngine(cfg.leader)
+        if strategy == 'leader':
+            engine = LeaderPullbackSignalEngine(cfg.leader)
+        else:                                       # no calendar when the feed failed: no new entries
+            engine = EarningsSignalEngine(cfg.earnings, calendar=calendar if feed.ok else None)
     else:
         symbols = list(dict.fromkeys(SWING_UNIVERSE + held))
         universe = prov.daily(symbols, lookback_days=400)
@@ -172,6 +200,10 @@ def cmd_swing(args):
                       exclude=lambda _asof: book_governor.held_elsewhere(args.state, 'momentum')).run(market, asof)
     rep['shadow'] = shadow
     rep['strategy'] = strategy
+    if feed is not None:
+        rep['results_feed'] = feed.detail
+        if not feed.ok:
+            rep['warnings'].append(f'NSE results feed failed ({feed.detail}): no new earnings entries this session')
     md = swing_report(rep, ledger.contributed)
     print(md)
     job_summary(md)

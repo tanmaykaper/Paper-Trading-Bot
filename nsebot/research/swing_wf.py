@@ -281,7 +281,7 @@ def swing_run(market, cfg, capital, dates, slip_bps, locks=None, governor=None):
     try:
         L = Ledger(root, 'swing', capital)
         sentiment = (NeutralProvider('disabled', 'no dated news archive: neutral in every backtest')
-                     if cfg.swing_strategy in ('pullback', 'leader') else None)
+                     if cfg.swing_strategy in ('pullback', 'leader', 'earnings') else None)
         eng = SwingEngine(cfg, PaperBroker(slippage_bps=slip_bps), L, workdir=root, log=lambda m: None,
                           sentiment=sentiment, governor=governor, exclude=locks)
         declined = {}

@@ -58,7 +58,8 @@ def _rows(items, header):
 def swing_report(rep, initial_cash):
     eq = rep.get('equity', initial_cash)
     shadow = ' (shadow test: notional capital, not part of the book)' if rep.get('shadow') else ''
-    name = {'leader': ' L1 leader pullback', 'pullback': ' S5 pullback'}.get(rep.get('strategy'), '')
+    name = {'leader': ' L1 leader pullback', 'pullback': ' S5 pullback',
+            'earnings': ' E1 earnings drift'}.get(rep.get('strategy'), '')
     lines = [f"## nsebot swing{name} — {rep['asof']}{shadow}", '',
              f"**Equity ₹{eq:,.0f}** ({(eq / initial_cash - 1) * 100:+.2f}% on ₹{initial_cash:,.0f}) · "
              f"cash ₹{rep.get('cash', 0):,.0f} · regime {rep.get('regime', {}).get('score', '—')} "
@@ -88,6 +89,8 @@ def swing_report(rep, initial_cash):
                   f"({e['prior_weight']:.0%} prior)", '']
     for w in rep.get('warnings') or []:
         lines += [f'⚠️ **{w}**', '']
+    if rep.get('results_feed'):
+        lines += [f"NSE results feed: {rep['results_feed']}", '']
     lines += ['### Filled'] + _rows(rep.get('filled'), ['symbol', 'qty', 'price'])
     lines += ['', '### Closed'] + _rows(rep.get('closed'), ['symbol', 'reason', 'net ₹', 'net R'])
     lines += ['', '### New plans (fill at next open)'] + _rows(rep.get('placed'),

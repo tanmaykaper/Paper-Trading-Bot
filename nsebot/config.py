@@ -144,6 +144,59 @@ class LeaderSignalConfig:
 
 
 @dataclass
+class EarningsSignalConfig:
+    """E1 — buy a momentum leader the session after its results drew a
+    strong reaction, and hold it through the noise (Dec 2026).
+
+    The earnings book of research round 18 (nsebot/research/earnings_book.py),
+    selected on Jul 2017 - Jun 2022 only. Post-results drift itself passed a
+    pre-registered confirmation on Jul 2022 - Dec 2026 (earnings_confirm.py);
+    this trading design did NOT pass its clean check on Jun 2014 - Jun 2017
+    (-0.67% a trade on 55 trades), so it runs on paper only:
+
+      1 DATED      every NSE results filing (to the second it was
+                   disseminated) and results board meeting, from NSE's own
+                   API. Day 0 is the dissemination session, or the next one
+                   for a filing at or after 15:30 IST; a board meeting counts
+                   only when no filing lies within 20 days; one event per
+                   company per 20 days (research/earnings_lab.py's rules,
+                   imported, not copied)
+      2 REACTION   EAR = the stock's return over day 0 and day 1 minus the
+                   equal-weight market's (close of day -1 to close of day 1)
+                   >= +4%
+      3 LIQUID     price >= ₹50, 20-session median traded value >= ₹5 cr,
+                   >= 200 bars (the research panel's definition)
+      4 LEADER     12-1 momentum in the top 30% of liquid NSE stocks on day 1
+      SIGNAL       at day 1's close; the buy fills at day 2's open
+      STOP         15% under day 1's close, fixed — wide enough that
+                   results-week noise rarely reaches it (round 17's tight
+                   stop closed 54% of trades before the drift arrived)
+      EXIT         the stop, or 40 sessions; no trail, no target
+      RANK         by EAR, strongest first. No market filter.
+      QUALITY      conviction tier points (they filter only, in recovery
+                   mode): EAR >= 8% · 12-1 momentum in the top 10% ·
+                   EMA-50 above EMA-200
+
+    Changing a number invalidates the evidence for this design.
+    """
+    theta: float = 0.04
+    leader_frac: float = 0.30
+    stop_pct: float = 0.15
+    min_bars: int = 200
+    min_price: float = 50.0
+    min_turnover_inr: float = 5.0e7
+    mom_skip: int = 21
+    mom_lookback: int = 252
+    market_clip: float = 0.25
+    min_scored: int = 200                    # fewer ranked stocks than this on a day: a data fault, no signals
+    atr_period: int = 14
+    mid_ema: int = 50
+    trend_ema: int = 200
+    strong_ear: float = 0.08                 # quality point
+    top_frac: float = 0.10                   # quality point
+
+
+@dataclass
 class SentimentConfig:
     """News sentiment: a confluence and veto input, never a trigger or a size.
 
@@ -520,15 +573,44 @@ def swing_leader_tight_exits():
                       trail_tight_atr_mult=2.0, stagnation_bars=0, max_hold_bars=30, exit_above_ema=0)
 
 
+def swing_earnings_sizing():
+    # E1: the earnings book's sizing — 1.5% of sleeve equity at risk per
+    # position (the owner's cap), at most a tenth of the sleeve in one name,
+    # 10 slots, the 0.15R cost gate. With the 15% stop the tenth binds, so
+    # each position risks 1.5%. Total open risk is therefore capped at 15%
+    # (10 x 1.5%). No sector cap and no regime dial, as tested (names outside
+    # the sector map are their own sector, so the cap of 10 never binds).
+    from dataclasses import replace
+    return replace(swing_pullback_sizing(), prior_win_rate=0.52, prior_payoff=1.48, max_positions=10,
+                   max_position_pct=0.10, base_risk_pct=MAX_RISK_PCT, max_portfolio_heat_pct=0.15,
+                   max_per_sector=10, use_regime_entries=False, own_sector_unmapped=True)
+
+
+def swing_earnings_exits():
+    # E1 exits, as selected: the fixed 15% stop that comes with the signal,
+    # or 40 sessions. No breakeven, no trail, no stagnation exit.
+    return ExitConfig(breakeven_at_r=1e9, trail_atr_mult=3.0, trail_tight_after_r=1e9,
+                      trail_tight_atr_mult=2.0, stagnation_bars=0, max_hold_bars=40, exit_above_ema=0)
+
+
+def swing_earnings_tight_exits():
+    # Recovery mode and adverse news on a holding: breakeven (after costs)
+    # once +1R, then a chandelier 3 x ATR, 2 x ATR once +2R; still out by
+    # 40 sessions. Never looser than the normal exits.
+    return ExitConfig(breakeven_at_r=1.0, trail_atr_mult=3.0, trail_tight_after_r=2.0,
+                      trail_tight_atr_mult=2.0, stagnation_bars=0, max_hold_bars=40, exit_above_ema=0)
+
+
 @dataclass
 class BotConfig:
     swing: SwingSignalConfig = field(default_factory=SwingSignalConfig)
     reversion: ReversionSignalConfig = field(default_factory=ReversionSignalConfig)
     pullback: PullbackSignalConfig = field(default_factory=PullbackSignalConfig)
     leader: LeaderSignalConfig = field(default_factory=LeaderSignalConfig)
+    earnings: EarningsSignalConfig = field(default_factory=EarningsSignalConfig)
     sentiment: SentimentConfig = field(default_factory=SentimentConfig)
     governor: GovernorConfig = field(default_factory=GovernorConfig)
-    swing_strategy: str = 'reversion'        # 'reversion' (S4b) | 'pullback' (S5) | 'leader' (L1)
+    swing_strategy: str = 'reversion'        # 'reversion' (S4b) | 'pullback' (S5) | 'leader' (L1) | 'earnings' (E1)
     momentum: MomentumConfig = field(default_factory=MomentumConfig)
     intraday: IntradaySignalConfig = field(default_factory=IntradaySignalConfig)
     regime: RegimeConfig = field(default_factory=RegimeConfig)
@@ -565,4 +647,17 @@ def swing_leader_config(base=None):
                    swing_breakers=swing_pullback_breakers())
 
 
-SWING_STRATEGIES = {'pullback': swing_pullback_config, 'leader': swing_leader_config}
+def swing_earnings_config(base=None):
+    """The swing sleeve as E1, the earnings book (see EarningsSignalConfig).
+    Breakers are S5's: a 3-loss streak halves size (losing streaks only ever
+    cut risk), a 5% daily loss stops the day, a 25% sleeve drawdown latches
+    for a human. The research book had no loss-streak cut; the owner's rule
+    adds it, so live returns after a losing run will trail the research."""
+    from dataclasses import replace
+    return replace(base or BotConfig(), swing_strategy='earnings', swing_sizing=swing_earnings_sizing(),
+                   swing_exits=swing_earnings_exits(), swing_tight_exits=swing_earnings_tight_exits(),
+                   swing_breakers=swing_pullback_breakers())
+
+
+SWING_STRATEGIES = {'pullback': swing_pullback_config, 'leader': swing_leader_config,
+                    'earnings': swing_earnings_config}
