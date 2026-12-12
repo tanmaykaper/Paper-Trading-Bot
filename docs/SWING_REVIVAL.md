@@ -646,8 +646,12 @@ at the close of 11 Dec 2026, ₹1,44,040.
 | since Jul 2024 | +2.8% | +2.5% | +3.7% |
 
 - **Swing is not added on top of momentum; its third comes out of it.**
-  - In every window, both swing books had a lower typical six months than momentum alone.
-  - They also had shallower bad stretches.
+  - Pooled over 2014–2026, both swing books had a lower typical six months
+    than momentum alone (+5.3% and +5.9% against +8.6%), and shallower bad
+    stretches.
+  - B was lower than A in every window.
+  - C was lower than A in the two strong windows (2017–22, 2022–26) and
+    slightly higher in the two weak ones (2014–17, since Jul 2024).
 - **The old swing (S4b) lost money in 2014–17 (−₹5,506) and 2017–22
   (−₹12,173).** It hit its 25% drawdown latch in both. In 2022–26 it made
   +₹23,238. Its live +3.4% in Oct 2026 was 4 trades.
@@ -658,3 +662,57 @@ at the close of 11 Dec 2026, ₹1,44,040.
 - **Caveats:** overlapping stretches share most of their days (12 years
   hold about 24 separate half-years). Delisted companies are missing,
   which flatters every long book.
+
+---
+
+## 12 · E1 in the shadow sleeve, with a daily NSE results feed (12 Dec 2026)
+
+The owner asked for the earnings book (§10) to run in the bot. It runs as
+**E1** in the shadow sleeve: ₹50,000 of notional money in
+`state/shadow/swing/`, outside the book, paper only. It replaces L1 there.
+
+**The feed** (`nsebot/results_feed.py`). Every swing run reads the last 45
+days of NSE results filings, with plain requests and the earnings lab's own
+parser, and merges them into a saved calendar
+(`state/shadow/swing/results_calendar.csv`, kept for 400 days).
+- It never raises: every failure becomes a status line in the run's report.
+- If NSE refuses, the session is left untouched for a later scheduled run
+  (they run hourly from 17:13 to 08:13 IST).
+- The last run before the open (05:30–09:15 IST), or a manual run,
+  processes the session anyway, with no results calendar. That means no
+  new entries that day, while open positions still meet their stops and
+  time exits.
+
+**The signal** (`nsebot/signals/earnings.py`) dates each result with the
+research code itself (`earnings_lab.event_sessions`): the dissemination
+session, moved to the next one for a filing at or after 15:30 IST. The
+reaction is the stock's return over day 0 and day 1 less the equal-weight
+market's. A top-30% 12-1 momentum stock with a reaction of +4% or more
+signals at day 1's close and fills at day 2's open. A test rebuilds the
+research signal and stop on a synthetic market and requires the live ones
+to equal them on every bar, in the same order.
+
+**Sizing and exits, as tested:** 10 slots, 1.5% of sleeve equity at risk,
+a tenth of the sleeve at most, 15% total open risk, a stop 15% under day
+1's close, out after 40 sessions, no trail and no target. Names the
+momentum sleeve holds or is buying are skipped, as in the research.
+
+**Where live differs from the research** (each only lowers risk or is
+neutral; none was in the tested numbers):
+- The time exit fills at the 40th session's close; the research sold at
+  the next open. A time exit needs no price, so this is not look-ahead.
+- Three losses in a row halve the size until a winner or 5 sessions.
+- The swing sleeve's 25% drawdown latch halts new swing entries until a
+  person resets it. The research's worst fall was −24.9% (2017–22), so a
+  repeat would come close to tripping it.
+- The book's risk governor can halve risk and admit only A+ setups
+  (results reaction ≥ 8%, a top-10% leader, its EMA-50 above its
+  EMA-200). Its kill halts swing only.
+- News sentiment can lift or lower a setup's grade or veto it. Adverse
+  news lowers a setup below the normal minimum, so it is not bought. This
+  layer has no history to test on; the forward log is its only record.
+
+**What it can and cannot show.** E1 enters on about 40–45 results a year
+(about 195 in 4½ years on 2022–26). A forward record of 40 closed trades
+therefore takes about a year. It goes live only when the branch is merged
+to main, because the scheduled runs use main.

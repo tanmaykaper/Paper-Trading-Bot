@@ -26,13 +26,13 @@ That is what the three bots' paper trades would have left you with as real trade
 <!-- progress:end -->
 
 A lean NSE trading engine with three modes that share one risk core. **Since 3 Nov 2026 the whole book runs one of them, momentum**; the other two were retired ([`state/sleeves.json`](state/sleeves.json)) and handed their cash to it. **Since 11 Dec 2026 swing runs again as a shadow sleeve** on ₹50,000 of notional capital outside the book, with sentiment as confluence and veto and a book-level risk governor.
-- Its design is L1, a pullback in a momentum leader held up to 30 sessions.
-- L1 passed a sealed 2022–26 holdout, but made almost nothing after mid-2024 and earns far less than momentum. It gets no real capital until its forward record earns it ([`docs/SWING_REVIVAL.md`](docs/SWING_REVIVAL.md)).
+- Since 12 Dec 2026 its design is E1, the earnings swing: buy a momentum leader the morning after its quarterly results drew a strong reaction, and hold up to 40 sessions. A daily feed reads NSE's results filings.
+- E1 made +2.83% net a trade on 2022–26 but failed its clean check on 2014–17, and a book running it beside momentum typically made less than momentum alone. It gets no real capital until its forward record earns it ([`docs/SWING_REVIVAL.md`](docs/SWING_REVIVAL.md) §10–12).
 
 | Mode | Status | Product | Data | When it runs | Strategy |
 |---|---|---|---|---|---|
 | **momentum** | **active: the whole book** | CNC (delivery), paper only | NSE's equity list + Yahoo daily bars (free) | 17:40 IST on weekdays, GitHub Actions | The 10 strongest of every NSE-listed stock by 12-1 momentum, re-ranked every 5 sessions |
-| **swing** | **shadow** since 11 Dec 2026: ₹50,000 notional, not in the book | CNC (delivery), paper only while in shadow | NSE's equity list + Yahoo daily bars + free news headlines (Yahoo, Google News) | after the close on weekdays, GitHub Actions | L1: a top-10% 12-1 momentum stock that dips to its EMA-20 and closes back above it, only while the market is above its 50-session average; 2.5× ATR stop, out after 30 sessions; sentiment can lift or block a setup but never sizes it |
+| **swing** | **shadow** since 11 Dec 2026: ₹50,000 notional, not in the book | CNC (delivery), paper only while in shadow | NSE's equity list + NSE results filings + Yahoo daily bars + free news headlines (Yahoo, Google News) | after the close on weekdays, GitHub Actions | E1: a top-30% 12-1 momentum stock whose results beat the market by 4% or more over the results day and the next, bought at the following open; stop 15% under that close, out after 40 sessions; sentiment can lift or block a setup but never sizes it |
 | **intraday** | retired 3 Nov 2026 | MIS (5x margin) | Yahoo 5-minute bars (free) | never (flat) | Opening-range breakout with VWAP and volume confirmation, long and short |
 
 Execution is **paper by default**. A Zerodha Kite Connect adapter switches on when API credentials are configured (see [Kite](#zerodha-kite)).
@@ -58,7 +58,8 @@ All numbers below come from the bot's own code run on real NSE data, net of Zero
 - Swing's redesign S5 failed its pre-registered walk-forward test in Dec 2026: −0.18R a trade after costs (t = −2.5), and a loss in 7 of 8 years.
 - The swing lab found why: S5 bought bounces that fade, and a ~0.5% round trip beats every short-horizon drift except momentum leaders'.
 - Its replacement L1 passed a sealed Jul 2022 – Dec 2026 holdout: 192 trades, +3.08% net a trade, t 2.13.
-- L1 netted ₹412 after Jul 2024, and its typical quarter made +1.3% against momentum's +11.1%. It runs in shadow until it earns a forward record ([`docs/SWING_REVIVAL.md`](docs/SWING_REVIVAL.md) §6–7).
+- L1 netted ₹412 after Jul 2024, and its typical quarter made +1.3% against momentum's +11.1% ([`docs/SWING_REVIVAL.md`](docs/SWING_REVIVAL.md) §6–7).
+- Post-results drift, dated to the second by NSE's filings, is the one short-horizon edge that held on unseen data. Held broadly as E1, it made +2.83% a trade on 2022–26 but lost on 2014–17. It replaced L1 in shadow on 12 Dec 2026 (§9–12).
 
 **Momentum is the whole book now.**
 - **Size and filter re-tested, nothing changed.** Round 10 ([`docs/RESEARCH.md`](docs/RESEARCH.md)) re-tested the design for a 3–5 year horizon on ₹1.5L: top 5, 7, 10 or 15, with and without a filter against stocks that just jumped. Its pre-registered rule kept the deployed design, **top 10, 12-1 momentum, every 5 sessions**.
@@ -125,19 +126,20 @@ Yahoo (free) ──► DailyMarket / 5m bars ──► signal engine ──► a
                                          circuit breakers (loss streak, daily loss, drawdown, kill file)
 ```
 
-**Swing (L1, shadow), end of day:**
-1. Fetch every stock on NSE's list (L1 ranks the whole market), then fill yesterday's plans at today's open. A plan cancels if the open is already through its stop.
-2. Rescale any holding whose stock split or issued a bonus. Then walk each position through every bar it hasn't seen yet. Exits:
+**Swing (E1, shadow), end of day:**
+1. Read the last 45 days of NSE results filings into a saved calendar (`nsebot/results_feed.py`). If NSE refuses, leave the session to a later scheduled run; the last run before the open processes it with no new entries.
+2. Fetch every stock on NSE's list (E1 ranks the whole market), then fill yesterday's plans at today's open. A plan cancels if the open is already through its stop.
+3. Rescale any holding whose stock split or issued a bonus. Then walk each position through every bar it hasn't seen yet. Exits:
    - the gap-aware stop;
-   - 30 sessions;
+   - 40 sessions;
    - nothing else: no trail and no target.
    In governor recovery, or on vetoing news about the holding, it gains a profit lock: breakeven once +1R, then a 3× ATR chandelier (2× once +2R).
-3. Check the circuit breakers and read the risk governor's directive.
-4. Find leader pullbacks and drop any name the momentum sleeve holds or is buying.
+4. Check the circuit breakers and read the risk governor's directive.
+5. Find leaders whose results reaction is known as of today's close, and drop any name the momentum sleeve holds or is buying.
    - Read news sentiment for the rest and for the holdings.
    - Grade each setup C/B/A/A+, or veto it, and keep those at the governor's minimum tier.
-   - Size the strongest by momentum at 1% of sleeve equity (half in recovery).
-5. Persist state, including the point-in-time sentiment log.
+   - Size the strongest reactions at 1.5% of sleeve equity at risk, a tenth of the sleeve at most (half the risk in recovery).
+6. Persist state, including the results calendar and the point-in-time sentiment log.
 
 A session that has already been processed is skipped, so re-runs are safe. Missed days catch up bar by bar.
 
@@ -172,10 +174,10 @@ The live engine is checked against the research simulator: run session by sessio
 
 | Control | Swing | Intraday | Momentum |
 |---|---|---|---|
-| Sizing | **Fixed fractional (L1, as S5)**: 1% of sleeve equity at risk per trade (hard cap 1.5%), scaled only down by the loss-streak breaker and the risk governor; a trade whose round-trip charges exceed 0.15R is skipped. | Half-Kelly on net R, shrunk toward the out-of-sample prior | **Equal weight**: a tenth of equity per slot, as tested |
-| Risk per trade | 1% (0.5% in governor recovery). Kelly is monitored and reported, but doesn't set the size. | 0.5% floor (measured edge is negative) to 2% cap | No stop: a holding leaves when it drops out of the top 30 or stops being eligible |
+| Sizing | **Fixed fractional (E1)**: 1.5% of sleeve equity at risk per trade (the hard cap), a tenth of the sleeve at most, scaled only down by the loss-streak breaker and the risk governor; a trade whose round-trip charges exceed 0.15R is skipped. | Half-Kelly on net R, shrunk toward the out-of-sample prior | **Equal weight**: a tenth of equity per slot, as tested |
+| Risk per trade | 1.5% for E1, as tested (half in governor recovery). Kelly is monitored and reported, but doesn't set the size. | 0.5% floor (measured edge is negative) to 2% cap | No stop: a holding leaves when it drops out of the top 30 or stops being eligible |
 | Buying power | Cash × 1 (CNC) | Cash × 5 (MIS margin) | Cash × 1 (CNC); sale proceeds fund the same open's buys |
-| Other caps | 5 positions, 2 per sector, 5% total open risk, ≤30% of the sleeve in one name, ≤1% of the stock's daily traded value, never a name the momentum sleeve holds or is buying. L1 counts a name outside the sector map as its own sector, and the regime dial doesn't cap its entries: its market filter is its regime rule. | 3 positions, 5% total open risk, 1 per sector | 10 positions; no sector cap (none was tested) |
+| Other caps | E1: 10 positions, 15% total open risk, ≤10% of the sleeve in one name, no sector cap (none was tested), ≤1% of the stock's daily traded value, never a name the momentum sleeve holds or is buying. The regime dial doesn't cap its entries (none was tested). | 3 positions, 5% total open risk, 1 per sector | 10 positions; no sector cap (none was tested) |
 | Consecutive-loss breaker | 3 losses in a row halve the size until a winner or 5 sessions. Never sizes up. | 3 losses: done for the day. The next session trades at half size until a winner, then reduced size expires anyway. | None |
 | Edge monitor | Warns when the bot's own Kelly estimate is negative after 60 or more trades | Same | — |
 | Paralysis alert | Warns (and emails) after 3 sessions in a row with signals and free slots but no entry | — | Warns after 2 rebalances in a row that buy nothing despite free slots; skips (and warns about) a rebalance that sees implausibly few eligible stocks, a data fault, rather than selling the book |
@@ -289,13 +291,13 @@ Requirements and caveats:
 
 ```
 nsebot/
-  signals/      leader.py (swing L1) · pullback.py (S5) · reversion.py (S4b) · momentum.py (12-1 ranking) · intraday.py (ORB) · swing.py (breakout, research only)
+  signals/      earnings.py (swing E1) · leader.py (L1) · pullback.py (S5) · reversion.py (S4b) · momentum.py (12-1 ranking) · intraday.py (ORB) · swing.py (breakout, research only)
   sentiment/    headline sources · lexicon scorer · provider (never raises; cache + point-in-time log)
   risk/         sizing.py · exits.py · breakers.py · allocator.py · governor.py (book-level floor) · conviction.py (tiers)
   engine/       swing.py · momentum.py · intraday.py · book.py · market_view.py
   broker/       paper.py · kite.py · base.py
-  research/     event_study.py · experiments.py · attribution.py · hurdle.py · phase5*.py · symbol_check.py · diagnosis.py · growth.py · swing_wf.py · swing_lab*.py · swing_holdout.py
-  backtest.py   data.py  listing.py  market.py  ledger.py  costs.py  ratelimit.py  regime.py  notify.py  sleeves.py  book_governor.py
+  research/     event_study.py · experiments.py · attribution.py · hurdle.py · phase5*.py · symbol_check.py · diagnosis.py · growth.py · swing_wf.py · swing_lab*.py · swing_holdout.py · earnings_lab.py · earnings_book.py · book_outlook.py · event_guard.py
+  backtest.py   data.py  listing.py  market.py  ledger.py  costs.py  ratelimit.py  regime.py  notify.py  results_feed.py  sleeves.py  book_governor.py
 state/          live paper state, committed by the workflows; sleeves.json and momentum/corporate_actions.json are edited by hand
 docs/           AUTOPSY_V2.md · RESEARCH.md · DIAGNOSIS.md · SWING_REVIVAL.md · SCHEDULING.md · progress/ (README charts, drawn by the bots)
 scripts/        should_run.py (schedule gate) · commit_state.sh · progress.py (README chart and table)
