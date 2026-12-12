@@ -47,6 +47,7 @@ sys.path.insert(0, ROOT)
 from nsebot.costs import DEFAULT_CHARGES  # noqa: E402  (stdlib-only module)
 
 BOTS = (('momentum', 'Momentum'), ('swing', 'Swing'), ('intraday', 'Intraday'))
+SHADOW_NAMES = {'earnings': 'Earnings swing (E1)', 'leader': 'Leader swing (L1)', 'pullback': 'Pullback swing (S5)'}
 DELIVERY = ('momentum', 'swing')                  # CNC; intraday is MIS
 DEFAULT_CAPITAL = 50_000.0                        # nsebot/__main__.py, until a bot's first run
 SLIPPAGE = 5.0 / 1e4                              # PaperBroker's default
@@ -108,7 +109,7 @@ def _num(x, cast=float, default=0):
         return default
 
 
-def load_bot(state_dir, mode, name, plan=None):
+def load_bot(state_dir, mode, name, plan=None, capital=DEFAULT_CAPITAL):
     d = os.path.join(state_dir, mode)
     state = {}
     if os.path.exists(os.path.join(d, 'state.json')):
@@ -120,7 +121,7 @@ def load_bot(state_dir, mode, name, plan=None):
             flows.append((date.fromisoformat(str(f['session'])[:10]), _num(f.get('amount'))))
         except (KeyError, TypeError, ValueError):
             continue
-    bot = Bot(mode, name, _num(state.get('initial_cash'), default=DEFAULT_CAPITAL),
+    bot = Bot(mode, name, _num(state.get('initial_cash'), default=capital),
               holding=len(state.get('positions') or []), flows=flows,
               status=((plan or {}).get(mode) or {}).get('status', 'active'))
     if os.path.exists(os.path.join(d, 'equity.csv')):
@@ -140,12 +141,31 @@ def load_bot(state_dir, mode, name, plan=None):
     return bot
 
 
-def load(state_dir):
-    plan = {}
+def _plan(state_dir):
     if os.path.exists(os.path.join(state_dir, 'sleeves.json')):
         with open(os.path.join(state_dir, 'sleeves.json')) as fh:
-            plan = json.load(fh)
+            return json.load(fh)
+    return {}
+
+
+def load(state_dir):
+    plan = _plan(state_dir)
     return [load_bot(state_dir, mode, name, plan) for mode, name in BOTS]
+
+
+def load_shadows(state_dir):
+    """Each shadow sleeve's notional ledger (state/shadow/<mode>/): separate
+    paper money, never part of the book's total."""
+    plan = _plan(state_dir)
+    out = []
+    for mode, _ in BOTS:
+        p = plan.get(mode) or {}
+        if p.get('status') != 'shadow':
+            continue
+        name = SHADOW_NAMES.get(p.get('strategy'), f"{mode.capitalize()} ({p.get('strategy', 'shadow')})")
+        out.append(load_bot(os.path.join(state_dir, 'shadow'), mode, name, plan,
+                            capital=_num(p.get('capital'), default=DEFAULT_CAPITAL)))
+    return out
 
 
 def selling_cost(mode, open_value, open_positions):
@@ -311,12 +331,41 @@ def chart_svg(points, capital, theme):
 
 
 # ── README block ────────────────────────────────────────────────────────────
-def block(bots, snaps):
+def shadow_lines(shadows):
+    """A table of its own for each shadow sleeve: its value, return and what
+    selling everything and paying tax would leave, on its own money."""
+    if not shadows:
+        return []
+    lines = ['', '**Separate paper test, not in the total above.** It trades its own notional money; '
+                 'none of it moves to or from the book.', '',
+             '| Test | Since | Put in | Value | Return | Last change | After selling and tax | Closed trades '
+             '| Open now |', '|---|---|---|---|---|---|---|---|---|']
+    for b in shadows:
+        if not b.rows:
+            lines.append(f'| {b.name} | not started | {inr(b.capital)} | {inr(b.capital)} | — | — '
+                         f'| {inr(b.capital)} | {b.trades} | {b.holding} |')
+            continue
+        day = b.rows[-1][0]
+        eq, n, ov = b.on(day)
+        cost = selling_cost(b.mode, ov, n)
+        left = eq - cost - (STCG_TAX if b.mode in DELIVERY else SPECULATIVE_TAX) * max(eq - cost - b.capital_on(day), 0)
+        if len(b.rows) > 1:
+            moved = sum(a for d, a in b.flows if d == day)
+            change = f'{inr(eq - b.rows[-2][1] - moved, sign=True)} on {when(day, year=False)}'
+        else:
+            change = '—'
+        lines.append(f'| {b.name} | {when(b.rows[0][0])} | {inr(b.capital_on(day))} | {inr(eq)} '
+                     f'| {pct(b.twr(day))} | {change} | {inr(left)} | {b.trades} | {b.holding} |')
+    return lines
+
+
+def block(bots, snaps, shadows=()):
     capital = sum(b.capital for b in bots)
     head = [f'{START} — drawn by scripts/progress.py after every bot run; edits here are overwritten -->',
             '## How the money is doing', '']
     if not snaps:
-        return '\n'.join(head + [f'_{inr(capital)} put in; the chart starts after the first session._', END])
+        return '\n'.join(head + [f'_{inr(capital)} put in; the chart starts after the first session._']
+                         + shadow_lines(shadows) + [END])
     now, prev = snaps[-1], (snaps[-2] if len(snaps) > 1 else None)
     alt = (f'Line chart of the money in your pocket after charges and tax, from {inr(capital)} on '
            f'{when(snaps[0].day)} to {inr(now.pocket)} on {when(now.day)}.')
@@ -337,7 +386,7 @@ def block(bots, snaps):
         moved = sum(a for d, a in b.flows if d == now.day)
         change = inr(v - prev.by_bot[b.mode] - moved, sign=True) if prev else '—'
         name = b.name if b.status == 'active' else \
-            f'{b.name} (retired; shadow test runs outside this total)' if b.status == 'shadow' else f'{b.name} (retired)'
+            f'{b.name} (retired; its paper test is below)' if b.status == 'shadow' else f'{b.name} (retired)'
         if b.rows:
             lines.append(f'| {name} | {when(b.rows[0][0])} | {inr(v)} | {pct(b.twr(now.day))} | {change} '
                          f'| {b.trades} | {b.holding} |')
@@ -354,8 +403,8 @@ def block(bots, snaps):
         'is time-weighted, so money moved between bots counts as neither profit nor loss; a retired bot\'s cash '
         'moves to momentum once it is flat (state/sleeves.json). Tax is 20.8% on delivery profits (short-term '
         'capital gains) and 31.2% on intraday profits (speculative income at the top slab); a loss pays none. '
-        'Dividends and tax-year boundaries are not modelled. Updated by each bot after its run.</sub>',
-        END]
+        'Dividends and tax-year boundaries are not modelled. Updated by each bot after its run.</sub>']
+    lines += shadow_lines(shadows) + [END]
     return '\n'.join(lines)
 
 
@@ -381,7 +430,7 @@ def main(root=ROOT):
     path = os.path.join(root, 'README.md')
     with open(path) as fh:
         readme = fh.read()
-    new = replace_block(readme, block(bots, snaps))
+    new = replace_block(readme, block(bots, snaps, load_shadows(os.path.join(root, 'state'))))
     if new is None:
         print('README.md has no progress markers; chart files only')
     elif new != readme:

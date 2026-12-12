@@ -15,7 +15,7 @@ That is what the three bots' paper trades would have left you with as real trade
 | Bot | Since | Value | Return | Change on 2 Dec | Closed trades | Open now |
 |---|---|---|---|---|---|---|
 | Momentum | 5 Oct 2026 | ₹1,45,123 | −5.48% | +₹1,760 | 3 | 10 |
-| Swing (retired) | 5 Oct 2026 | ₹0 | +3.36% | ₹0 | 4 | 0 |
+| Swing (retired; its paper test is below) | 5 Oct 2026 | ₹0 | +3.36% | ₹0 | 4 | 0 |
 | Intraday (retired) | 9 Oct 2026 | ₹0 | −11.84% | ₹0 | 75 | 0 |
 | **All three** | | **₹1,45,123** | **−3.25%** | +₹1,760 | 82 | 10 |
 | Selling the open positions | | −₹356 | | | | |
@@ -23,6 +23,12 @@ That is what the three bots' paper trades would have left you with as real trade
 | **In your pocket** | | **₹1,44,624** | **−3.58%** | | | |
 
 <sub>Value is cash plus open positions at the close, after the charges already paid. A bot's return is time-weighted, so money moved between bots counts as neither profit nor loss; a retired bot's cash moves to momentum once it is flat (state/sleeves.json). Tax is 20.8% on delivery profits (short-term capital gains) and 31.2% on intraday profits (speculative income at the top slab); a loss pays none. Dividends and tax-year boundaries are not modelled. Updated by each bot after its run.</sub>
+
+**Separate paper test, not in the total above.** It trades its own notional money; none of it moves to or from the book.
+
+| Test | Since | Put in | Value | Return | Last change | After selling and tax | Closed trades | Open now |
+|---|---|---|---|---|---|---|---|---|
+| Earnings swing (E1) | not started | ₹50,000 | ₹50,000 | — | — | ₹50,000 | 0 | 0 |
 <!-- progress:end -->
 
 A lean NSE trading engine with three modes that share one risk core. **Since 3 Nov 2026 the whole book runs one of them, momentum**; the other two were retired ([`state/sleeves.json`](state/sleeves.json)) and handed their cash to it. **Since 11 Dec 2026 swing runs again as a shadow sleeve** on ₹50,000 of notional capital outside the book, with sentiment as confluence and veto and a book-level risk governor.
