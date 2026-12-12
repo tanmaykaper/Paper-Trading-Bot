@@ -59,9 +59,10 @@ def parse_equity_list(text, series):
     return sorted({str(s).strip() for s in df['SYMBOL'].dropna() if str(s).strip()})
 
 
-def nse_equities(cache_path, series=('EQ', 'BE', 'BZ'), max_age_days=30, get=_get_text, today=None):
+def nse_equities(cache_path, series=('EQ', 'BE', 'BZ'), max_age_days=30, get=_get_text, today=None, also=()):
     """(symbols, note). Downloads the list, saving it to `cache_path`; falls
-    back to the saved copy while it is younger than `max_age_days`."""
+    back to the freshest saved copy, `cache_path` or one of `also` (another
+    sleeve's saved list, read only), while it is younger than `max_age_days`."""
     today = pd.Timestamp(today or pd.Timestamp.now(tz='Asia/Kolkata').date())
     for url in SOURCES:
         text = get(url)
@@ -76,11 +77,20 @@ def nse_equities(cache_path, series=('EQ', 'BE', 'BZ'), max_age_days=30, get=_ge
             return syms, f'NSE EQUITY_L ({len(syms)} symbols, {"/".join(series)})'
         if text:
             logger.warning(f'  {url}: {len(syms)} symbols — not accepted as the market')
-    if os.path.exists(cache_path):
-        with open(cache_path) as fh:
-            saved = json.load(fh)
-        age = (today - pd.Timestamp(saved['fetched'])).days
-        if age <= max_age_days and len(saved.get('symbols', [])) >= MIN_SYMBOLS:
-            return saved['symbols'], f"saved NSE list from {saved['fetched']} ({age} days old; NSE unreachable)"
-        raise ListUnavailable(f"NSE unreachable and the saved list is {age} days old (limit {max_age_days})")
-    raise ListUnavailable('NSE unreachable and no saved list exists')
+    saved = []
+    for path in (cache_path, *also):
+        try:
+            with open(path) as fh:
+                got = json.load(fh)
+            if list(got.get('series', series)) == list(series) and len(got.get('symbols', [])) >= MIN_SYMBOLS:
+                saved.append((pd.Timestamp(got['fetched']), path, got))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    if not saved:
+        raise ListUnavailable('NSE unreachable and no saved list exists')
+    when, path, got = max(saved, key=lambda x: x[0])
+    age = (today - when).days
+    if age > max_age_days:
+        raise ListUnavailable(f"NSE unreachable and the newest saved list is {age} days old (limit {max_age_days})")
+    whose = '' if path == cache_path else f', {os.path.basename(os.path.dirname(path)) or path}\'s copy'
+    return got['symbols'], f"saved NSE list from {got['fetched']} ({age} days old{whose}; NSE unreachable)"

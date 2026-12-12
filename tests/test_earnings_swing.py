@@ -190,6 +190,7 @@ def test_a_twelve_percent_shakeout_does_not_stop_the_trade(tmp_path):
 # ═════════════════════════════════════════════════════════════════════════════
 # The NSE results feed
 # ═════════════════════════════════════════════════════════════════════════════
+REAL_NSE_EQUITIES = nsebot.listing.nse_equities
 FILING = {'symbol': 'ABC', 'isin': 'INE000A01010', 'exchdisstime': '04-Dec-2026 17:14:07'}
 
 
@@ -271,3 +272,18 @@ def test_the_last_chance_is_the_morning_before_the_open(monkeypatch):
     assert not cli._last_chance(pd.Timestamp('2026-12-14 17:13', tz='Asia/Kolkata'))
     monkeypatch.setenv('GITHUB_EVENT_NAME', 'workflow_dispatch')
     assert cli._last_chance(pd.Timestamp('2026-12-14 17:13', tz='Asia/Kolkata'))
+
+
+def test_when_nse_refuses_the_list_swing_uses_momentums_saved_copy(tmp_path, monkeypatch):
+    seen = _wire(monkeypatch, tmp_path, ok=True, last_chance=False)
+    real = REAL_NSE_EQUITIES
+    monkeypatch.setattr(nsebot.listing, 'nse_equities', lambda *a, **k: real(*a, get=lambda url: None, **k))
+    state = _state(tmp_path)
+    (state / 'momentum').mkdir()
+    today = str(pd.Timestamp.now(tz='Asia/Kolkata').date())
+    (state / 'momentum' / 'nse_equity_list.json').write_text(json.dumps(
+        {'fetched': today, 'series': ['EQ', 'BE', 'BZ'], 'symbols': [f'S{k:02d}' for k in range(40)]}))
+    monkeypatch.setattr(nsebot.listing, 'MIN_SYMBOLS', 40)
+    assert main(['swing', '--state', str(state)]) == 0
+    assert seen == [('earnings', 'EarningsSignalEngine', True)]
+    assert not (state / 'shadow' / 'swing' / 'nse_equity_list.json').exists()
