@@ -520,6 +520,14 @@ Pre-registered in `nsebot/research/swing_wf.py` and committed before the run; de
 - **Confirmation of that one effect on Jul 2022 – Dec 2026: PASS.** +2.76% over 40 sessions, t 2.57, 357 events, both halves positive, strongest after mid-2024.
 - **Traded on its own it earns little.** +0.99% a trade (t 0.52), CAGR +2.3%. Stops hit 54% of trades in the noisy days after results.
 
+## Round 18: the earnings book — the drift held as a broad book (run 48942219951)
+
+`nsebot/research/earnings_book.py`, committed before it ran. The same entry as round 17, held as 10–15 small positions with a stop 15–20% away (at most 1.5% of the sleeve lost per stop). Selected on 2017–22; checked on Jul 2012 – Jun 2017, a window no study had used. Details in [`docs/SWING_REVIVAL.md`](SWING_REVIVAL.md) §10.
+
+- **Selection:** leaders top 30%, EAR ≥ 4%, 10 slots, stop 15%, hold 40. 203 trades, +3.90% a trade (t 2.48), CAGR +13.1%, drawdown −24.9%; all ten neighbours positive.
+- **Clean check: not confirmed.** −0.67% a trade on 55 trades (t −0.38). The window effectively began in Jun 2014 (too few scored names before), had too few trades to judge, and was poor for momentum too (+4.2% a year).
+- **2022–26 (already seen):** +2.83% a trade on 195 trades, CAGR +11.2% against the 69-trade design's +2.3%. Momentum made +46.3%.
+
 ## What the evidence supports
 
 1. **Swing: S4b dip reversion is not proven, and round 5 points negative.**
@@ -564,4 +572,5 @@ Pre-registered in `nsebot/research/swing_wf.py` and committed before the run; de
    - That is the momentum engine's design. A swing sleeve built the same way makes money, but less, because 1%-risk sizing keeps part of it in cash.
 13. **Post-results drift is real on NSE, and it is the only confirmed edge that comes from new information rather than price history (round 17).**
    - Leaders whose results drew a +8% reaction beat the market by about 2.8% over the next 40 sessions out of sample (t 2.6). Bad reactions keep falling.
-   - As a standalone sleeve it earns little, because the days after results are noisy and stops get hit. Its use is as a filter inside strategies that already hold leaders, which needs its own test.
+   - As a standalone sleeve with tight stops it earns little, because the days after results are noisy and stops get hit.
+   - Held as a broad book with wide stops (round 18), it earned about +11% a year on 2022–26 against +2.3% for the tight-stop version, but it failed its clean check on 2014–17 and still made well under half of momentum.
