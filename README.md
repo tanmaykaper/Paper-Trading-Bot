@@ -28,7 +28,7 @@ That is what the three bots' paper trades would have left you with as real trade
 
 | Test | Since | Put in | Value | Return | Last change | After selling and tax | Closed trades | Open now |
 |---|---|---|---|---|---|---|---|---|
-| Earnings swing (E1) | not started | ₹50,000 | ₹50,000 | — | — | ₹50,000 | 0 | 0 |
+| Earnings swing (E1) | 11 Dec 2026 | ₹50,000 | ₹50,000 | 0.00% | — | ₹50,000 | 0 | 0 |
 <!-- progress:end -->
 
 A lean NSE trading engine with three modes that share one risk core. **Since 3 Nov 2026 the whole book runs one of them, momentum**; the other two were retired ([`state/sleeves.json`](state/sleeves.json)) and handed their cash to it. **Since 11 Dec 2026 swing runs again as a shadow sleeve** on ₹50,000 of notional capital outside the book, with sentiment as confluence and veto and a book-level risk governor.
