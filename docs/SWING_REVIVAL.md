@@ -9,7 +9,7 @@ trading for real until walk-forward evidence says so.
 This document is the record: what was wrong, what was built, what the
 evidence says, and what is left for the owner to decide.
 
-**Where it stands (11 Dec 2026).**
+**Where it stands (12 Dec 2026).**
 - **S5 failed** its walk-forward gate (section 4).
 - **The lab found why.** Swing buys bounces that fade, and a ~0.5% round
   trip outweighs every short-horizon drift except the momentum leaders'
@@ -27,6 +27,10 @@ evidence says, and what is left for the owner to decide.
   confirmation, and no rotation passed. All four rounds point the same
   way: the edge is in the strongest stocks, held for weeks, and the
   momentum engine already trades that.
+- **Post-results drift is real** (section 9). Held as a broad book with
+  wide stops (section 10), it made about +11% a year on 2022–26, against
+  +2.3% for the tight-stop version. But it failed its clean check on
+  2014–17 and still made well under half of momentum's return.
 
 ---
 
@@ -549,3 +553,67 @@ It is better used as information inside the strategies that hold leaders
 anyway: preferring names with strong results reactions, and leaving names
 whose results were hit hard. That is a new design and needs its own test.
 Nothing in the live engine changed.
+
+## 10 · The earnings book: the same drift held broadly (12 Dec 2026)
+
+The owner asked for a way to get more out of the 69-trade design. Its
+problem was noise, not the signal: five large positions with L1's stop
+(at most 10% away) were closed by results-week swings before the drift
+arrived. `earnings_book.py` (committed before it ran; run 48942219951)
+holds the same entry as a broad book instead:
+- 10 slots with a stop 15% under day 1's close, or 15 slots with a 20% stop.
+- Each position loses at most 1.5% of the sleeve at its stop, the owner's cap.
+- Same charges, slippage, cost gate, momentum exclusion and day-2 entry.
+
+Selection used Jul 2017 – Jun 2022 only (16 designs, rules R1–R5, then the
+neighbour plateau). The clean check used Jul 2012 – Jun 2017, a window no
+study had touched. Two earlier attempts (runs 48930271152, 48941435233)
+measured nothing because NSE refused the runner; results from Apr 2017 on
+were then dated from the earnings lab's saved NSE calendar, and NSE
+answered for Oct 2011 – Mar 2017 (79,176 records, none refused).
+
+**Selection.** Every broad version beat the 69-trade design on discovery.
+The EAR ≥ 8% books made +7.6% to +14.7% a trade but fell short of 100
+trades, so the selected design is the looser one:
+**leaders top 30%, EAR ≥ 4%, 10 slots, stop 15%, hold 40, no market filter.**
+All ten of its neighbours were positive.
+
+| window | design | trades | net / trade | t | CAGR | max DD | 6m median | 6m median on ₹1.47L |
+|---|---|---|---|---|---|---|---|---|
+| Jul 2017 – Jun 2022 (selection) | broad book | 203 | +3.90% | 2.48 | +13.1% | −24.9% | +5.4% | +₹7,902 |
+| | 69-trade design | 69 | +7.67% | 2.15 | +9.6% | −16.5% | +0.2% | +₹300 |
+| | momentum ₹1.5L | — | — | — | +32.5% | −48.6% | +12.6% | +₹18,569 |
+| Jun 2014 – Jun 2017 (clean check) | broad book | 55 | −0.67% | −0.38 | −1.2% | −13.6% | −0.1% | −₹145 |
+| | 69-trade design | 15 | +0.87% | 0.23 | +0.7% | −4.7% | 0.0% | ₹0 |
+| | momentum ₹1.5L | — | — | — | +4.2% | −42.7% | −2.3% | −₹3,408 |
+| Jul 2022 – Dec 2026 (seen before) | broad book | 195 | +2.83% | 2.16 | +11.2% | −17.4% | +7.0% | +₹10,310 |
+| | 69-trade design | 89 | +0.99% | 0.52 | +2.3% | −11.6% | +2.4% | +₹3,457 |
+| | momentum ₹1.5L | — | — | — | +46.3% | −33.2% | +17.2% | +₹25,302 |
+
+The 6-month figures for the broad book and the 69-trade design are on the
+₹50k sleeve's curve, scaled to ₹1.47L.
+
+**Verdict: not confirmed.**
+- On the clean window it lost a little: −0.67% a trade on 55 trades.
+- That window was weak evidence either way:
+  - It began in Jun 2014, not Jul 2012: before then fewer than 200 of
+    today's listed names had a 12-month score.
+  - 55 trades is below the 100 the rules need. The discovery estimate
+    (+3.9%) sits about 1.5 standard errors above the clean result.
+  - It was a poor stretch for every leader-buying strategy: momentum made
+    +4.2% a year with a −42.7% drawdown.
+- On 2022–26 the broad book made about five times the 69-trade design's
+  return (+11.2% against +2.3% a year), with both halves positive. That
+  window had already been used, so it is not a test.
+
+**Why it works better, where it works:** the stop now sits outside
+results-week noise. Stops closed 26% of trades in 2022–26 against 54%
+before, and time exits made +9.7% each.
+
+**What it is not:** a match for momentum. Its typical six months on 2022–26
+was +7.0% against momentum's +17.2%, with a shallower drawdown. Years were
+uneven: +26.5% in 2024–25, −5.7% in 2025–26 and −2.2% so far in 2026–27.
+
+Nothing in the live engine changed. Running the broad book in the shadow
+sleeve would need a daily NSE results feed in the live bot, which NSE does
+not always answer.
