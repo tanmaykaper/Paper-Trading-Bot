@@ -617,3 +617,44 @@ uneven: +26.5% in 2024–25, −5.7% in 2025–26 and −2.2% so far in 2026–2
 Nothing in the live engine changed. Running the broad book in the shadow
 sleeve would need a daily NSE results feed in the live bot, which NSE does
 not always answer.
+
+## 11 · Six-month outlook for the whole book (run 48946412954, 12 Dec 2026)
+
+The owner asked what the book would return over the next six months with
+momentum and swing running together. `book_outlook.py` replays three whole
+books over Jun 2014 – Dec 2026 and measures every six-month (126-session)
+stretch. The designs were fixed before the run; nothing was chosen.
+- **A:** momentum on the whole book, as it runs today.
+- **B:** momentum on ⅔, plus the old swing (S4b dip reversion) on ⅓, run
+  through the live engine exactly as it ran until 3 Nov 2026.
+- **C:** momentum on ⅔, plus the earnings book (§10) on ⅓.
+
+All three use Zerodha charges and 5 bps slippage. Rupees are on the book
+at the close of 11 Dec 2026, ₹1,44,040.
+
+| book | worst 10% | 25% | median | 75% | best 10% | stretches that lost |
+|---|---|---|---|---|---|---|
+| A momentum alone | −₹22,861 (−15.9%) | −₹8,701 | **+₹12,370 (+8.6%)** | +₹44,495 | +₹97,195 | 37% |
+| B momentum + old swing | −₹19,435 (−13.5%) | −₹7,031 | **+₹7,668 (+5.3%)** | +₹35,284 | +₹75,493 | 39% |
+| C momentum + earnings book | −₹19,480 (−13.5%) | −₹5,771 | **+₹8,466 (+5.9%)** | +₹37,708 | +₹78,703 | 37% |
+
+| window | A 6m median | B 6m median | C 6m median |
+|---|---|---|---|
+| Jun 2014 – Jun 2017 | −2.3% | −3.5% | −1.6% |
+| Jul 2017 – Jun 2022 | +12.6% | +10.2% | +10.9% |
+| Jul 2022 – Dec 2026 | +17.2% | +15.0% | +15.1% |
+| since Jul 2024 | +2.8% | +2.5% | +3.7% |
+
+- **Swing is not added on top of momentum; its third comes out of it.**
+  - In every window, both swing books had a lower typical six months than momentum alone.
+  - They also had shallower bad stretches.
+- **The old swing (S4b) lost money in 2014–17 (−₹5,506) and 2017–22
+  (−₹12,173).** It hit its 25% drawdown latch in both. In 2022–26 it made
+  +₹23,238. Its live +3.4% in Oct 2026 was 4 trades.
+- **C did better than B in every window.** But the earnings book was chosen
+  on 2017–22 and 2022–26 had already been seen, so C is optimistic there.
+- **Six months is short.** Momentum alone lost money in 37% of six-month
+  stretches, and the typical result since Jul 2024 was only +2.8%.
+- **Caveats:** overlapping stretches share most of their days (12 years
+  hold about 24 separate half-years). Delisted companies are missing,
+  which flatters every long book.
