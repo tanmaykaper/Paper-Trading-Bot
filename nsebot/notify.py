@@ -60,11 +60,12 @@ def swing_report(rep, initial_cash):
     shadow = ' (shadow test: notional capital, not part of the book)' if rep.get('shadow') else ''
     name = {'leader': ' L1 leader pullback', 'pullback': ' S5 pullback',
             'earnings': ' E1 earnings drift'}.get(rep.get('strategy'), '')
+    reg = rep.get('regime', {})
+    dial = (f"(size ×{reg.get('size_mult', '—')}, max {reg.get('max_new_entries', '—')} new)"
+            if rep.get('regime_applies', True) else '(not applied: this strategy was tested without it)')
     lines = [f"## nsebot swing{name} — {rep['asof']}{shadow}", '',
              f"**Equity ₹{eq:,.0f}** ({(eq / initial_cash - 1) * 100:+.2f}% on ₹{initial_cash:,.0f}) · "
-             f"cash ₹{rep.get('cash', 0):,.0f} · regime {rep.get('regime', {}).get('score', '—')} "
-             f"(size ×{rep.get('regime', {}).get('size_mult', '—')}, "
-             f"max {rep.get('regime', {}).get('max_new_entries', '—')} new) · "
+             f"cash ₹{rep.get('cash', 0):,.0f} · regime {reg.get('score', '—')} {dial} · "
              f"signals today {rep.get('signals', 0)}", '']
     if rep.get('status') != 'ok':
         lines += [f"_{rep['status']}_", '']

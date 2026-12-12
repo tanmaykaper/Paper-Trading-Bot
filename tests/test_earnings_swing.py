@@ -246,8 +246,11 @@ def _wire(monkeypatch, tmp_path, ok, last_chance):
 def test_the_swing_command_runs_e1_with_the_feed(tmp_path, monkeypatch):
     seen = _wire(monkeypatch, tmp_path, ok=True, last_chance=False)
     state = _state(tmp_path)
+    summary = tmp_path / 'summary.md'
+    monkeypatch.setenv('GITHUB_STEP_SUMMARY', str(summary))
     assert main(['swing', '--state', str(state)]) == 0
     assert seen == [('earnings', 'EarningsSignalEngine', True)]
+    assert '(not applied: this strategy was tested without it)' in summary.read_text()
     assert json.loads((state / 'shadow' / 'swing' / 'state.json').read_text())['last_processed']
 
 

@@ -186,6 +186,7 @@ class SwingEngine:
             st['tighten_trails'] = bool(directive is not None and directive.tighten_trails)
         regime = market.regime_at(asof)
         report.update({'equity': round(equity, 2), 'cash': round(L.cash, 2), 'regime': regime,
+                       'regime_applies': bool(self.sizing.use_regime_size or self.sizing.use_regime_entries),
                        'breakers': verdict.reasons, 'size_mult': verdict.size_mult})
 
         # 4 ── edge monitor and entries ──────────────────────────────────────
