@@ -288,7 +288,7 @@ COLS = L1.TRADE_COLS + ['partial', 'best_r']
 
 
 def simulate(X, sig, stop, order, ex, start, end, *, capital=SLEEVE, slip_bps=SLIP_BPS, risk=RISK, slots=SLOTS,
-             gate=None, exclude=None):
+             gate=None, exclude=None, cap=CAP_PCT):
     """One sleeve, session by session. Decisions at the close of t act at
     the open of t+1; a stop fills at the stop, or the open if the bar gapped
     through it; locked bars do not fill. One row per round trip (a partial
@@ -347,7 +347,7 @@ def simulate(X, sig, stop, order, ex, start, end, *, capital=SLEEVE, slip_bps=SL
             per = px - stp
             if per <= 0:
                 continue
-            q = int(min(risk * equity_prev / per, CAP_PCT * equity_prev / px, 0.995 * cash / px))
+            q = int(min(risk * equity_prev / per, cap * equity_prev / px, 0.995 * cash / px))
             if q < 1:
                 continue
             buy = q * px
