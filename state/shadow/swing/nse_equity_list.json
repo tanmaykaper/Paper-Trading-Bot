@@ -1,5 +1,5 @@
 {
-"fetched": "2026-12-15",
+"fetched": "2026-12-16",
 "source": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
 "series": [
 "EQ",
@@ -191,6 +191,7 @@
 "ARCHIES",
 "ARCIL",
 "ARCL",
+"ARCOTECH",
 "ARDEE",
 "ARE&M",
 "ARENTERP",
@@ -1058,6 +1059,7 @@
 "IMPAL",
 "IMPEXFERRO",
 "INA",
+"INCRDFIN",
 "INCREDIBLE",
 "INDBANK",
 "INDGN",
@@ -2530,6 +2532,7 @@
 "VENUSPIPES",
 "VENUSREM",
 "VERANDA",
+"VERITASFIN",
 "VERTOZ",
 "VESUVIUS",
 "VETO",
