@@ -3,9 +3,9 @@
  "baseline": 150000.0,
  "floor": 140000.0,
  "hard_floor": 132000.0,
- "session": "2026-12-15",
- "session_index": 2,
- "equity": 141248.65356281996,
+ "session": "2026-12-16",
+ "session_index": 3,
+ "equity": 140963.8524458766,
  "cycles_completed": 0,
  "sessions_in_cycle": 0,
  "recovery_started": null,
@@ -23,6 +23,11 @@
    "session": "2026-12-15",
    "equity": 141248.65,
    "regime": "NORMAL"
+  },
+  {
+   "session": "2026-12-16",
+   "equity": 140963.85,
+   "regime": "NORMAL"
   }
  ],
  "resets": [],
@@ -31,9 +36,9 @@
   "baseline": 150000.0,
   "floor": 140000.0,
   "hard_floor": 132000.0,
-  "session": "2026-12-14",
-  "session_index": 1,
-  "equity": 140575.5048048854,
+  "session": "2026-12-15",
+  "session_index": 2,
+  "equity": 141248.65356281996,
   "cycles_completed": 0,
   "sessions_in_cycle": 0,
   "recovery_started": null,
@@ -45,6 +50,11 @@
    {
     "session": "2026-12-14",
     "equity": 140575.5,
+    "regime": "NORMAL"
+   },
+   {
+    "session": "2026-12-15",
+    "equity": 141248.65,
     "regime": "NORMAL"
    }
   ],
