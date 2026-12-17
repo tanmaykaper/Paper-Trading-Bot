@@ -1,5 +1,5 @@
 {
-"fetched": "2026-12-16",
+"fetched": "2026-12-17",
 "source": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
 "series": [
 "EQ",
@@ -761,6 +761,7 @@
 "FEL",
 "FELDVR",
 "FERMENTA",
+"FIBE",
 "FIBERWEB",
 "FIEMIND",
 "FILATEX",
@@ -1306,6 +1307,7 @@
 "KRISHANA",
 "KRISHIVAL",
 "KRISHNADEF",
+"KRISHNAGVK",
 "KRITI",
 "KRITIKA",
 "KRITINUT",
@@ -1331,6 +1333,7 @@
 "LAHOTIOV",
 "LAKPRE",
 "LAKSHMIMIL",
+"LALBABA",
 "LALITHAA",
 "LALPATHLAB",
 "LAMBODHARA",
@@ -2323,7 +2326,6 @@
 "SYSTMTXC",
 "TAALTECH",
 "TAINWALCHM",
-"TAJGVK",
 "TAKE",
 "TALBROAUTO",
 "TAMBOLIIN",
