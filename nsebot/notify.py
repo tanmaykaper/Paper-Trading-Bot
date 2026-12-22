@@ -147,6 +147,10 @@ def momentum_report(rep, initial_cash, trades=None):
         lines += ['**Breakers (sales still run, buys stop):** ' + '; '.join(rep['breakers']), '']
     for w in rep.get('warnings') or []:
         lines += [f'⚠️ **{w}**', '']
+    w = rep.get('slots_waiting')
+    if w:
+        lines += [f"_{w['slots']} of {w['of']} slots are empty and wait for a sale: a new holding needs at least "
+                  f"₹{w['needs']:,.0f} in cash._", '']
     for mode, amount in rep.get('received') or []:
         lines += [f'**₹{amount:,.0f} moved in from the retired {mode} sleeve** — '
                   + ('invested at today\'s rebalance' if rep.get('rebalanced') else 'invested at the next rebalance')

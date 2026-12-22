@@ -1,3 +1,4 @@
+import json
 import os
 from datetime import time
 
@@ -5,7 +6,7 @@ import pandas as pd
 import pytest
 
 from nsebot.config import (BreakerConfig, ExitConfig, intraday_breakers, intraday_exits,
-                           intraday_sizing, momentum_exits, swing_breakers, swing_exits,
+                           intraday_sizing, momentum_breakers, momentum_exits, swing_breakers, swing_exits,
                            swing_sizing)
 from nsebot.risk import (CircuitBreakers, Position, advance, allocate, estimate_edge, evaluate,
                          open_risk, risk_fraction, size_position)
@@ -252,6 +253,51 @@ def test_a_live_latch_survives_a_fresh_checkout_and_a_human_reset_restarts_the_d
     b2.start_session('2026-01-08')
     assert b2.check(72_000).entries_allowed and b2.state()['peak_equity'] == 72_000
     assert not latch.exists() and not b2.state()['latched']
+
+
+def test_the_momentum_latch_lifts_itself_after_21_sessions_counting_missed_runs(tmp_path):
+    latch = tmp_path / 'BREAKER_TRIPPED_momentum'
+    b = CircuitBreakers(momentum_breakers(), 'momentum', workdir=str(tmp_path))
+    b.start_session('2026-01-05')
+    b.check(100_000)
+    b.start_session('2026-01-06')
+    assert not b.check(45_000).entries_allowed and b.notice.startswith('DRAWDOWN LATCH TRIPPED: 55.0%')
+    assert 'resume by themselves after 21 sessions' in latch.read_text()
+    b.start_session('2026-01-07')
+    v = b.check(90_000)                                          # recovery alone does not release it
+    assert not v.entries_allowed and 'by itself in 20 session(s)' in v.reasons[0] and b.notice is None
+    # A fresh checkout, then a run after 19 missed sessions: 1 + 19 = 20, still shut.
+    b = CircuitBreakers(momentum_breakers(), 'momentum', state=json.loads(json.dumps(b.state())),
+                        workdir=str(tmp_path))
+    b.start_session('2026-02-03', elapsed=19)
+    b.start_session('2026-02-03', elapsed=19)                    # the same session never counts twice
+    assert not b.check(40_000).entries_allowed and latch.exists()
+    b.start_session('2026-02-04')
+    assert b.check(40_000).entries_allowed and not latch.exists()
+    assert b.notice == 'DRAWDOWN LATCH LIFTED after 21 sessions — buying resumes'
+    assert b.state()['peak_equity'] == 40_000 and b.state()['trips'] == ['2026-01-06']
+    b.start_session('2026-02-05')
+    assert not b.check(17_000).entries_allowed                   # 57% below the new peak: it can trip again
+    assert b.state()['trips'] == ['2026-01-06', '2026-02-05']
+
+
+def test_a_human_can_lift_the_timed_latch_early_and_one_they_place_stays(tmp_path):
+    latch = tmp_path / 'BREAKER_TRIPPED_momentum'
+    b = CircuitBreakers(momentum_breakers(), 'momentum', workdir=str(tmp_path))
+    b.check(100_000)
+    assert not b.check(40_000).entries_allowed
+    latch.unlink()
+    assert b.check(41_000).entries_allowed and b.state()['peak_equity'] == 41_000
+    latch.write_text('stopped by hand')
+    for i in range(30):
+        b.start_session(f'2026-03-{i + 1:02d}')
+        assert not b.check(41_000).entries_allowed
+    assert latch.read_text() == 'stopped by hand'
+
+
+def test_only_momentum_has_a_timed_latch():
+    assert momentum_breakers().drawdown_resume_sessions == 21
+    assert swing_breakers().drawdown_resume_sessions == 0 and intraday_breakers().drawdown_resume_sessions == 0
 
 
 def test_engines_pass_the_latch_directory_through(tmp_path):

@@ -72,13 +72,16 @@ LEVELS = [(-np.inf, 0.0, '< 0%'), (0.0, 0.5, '0–50%'), (0.5, 1.0, '50–100%')
 # Book simulator
 # ═════════════════════════════════════════════════════════════════════════════
 def rotate(P, score, eligible, n=10, band=None, every=5, capital=ROTATION_CAPITAL,
-           buy_ok=None, sell_ok=None, buy_filter=None, log=False, slippage_bps=0.0):
+           buy_ok=None, sell_ok=None, buy_filter=None, log=False, slippage_bps=0.0,
+           min_slot=0.0, switches=()):
     """experiments.simulate_rotation plus things it does not do: a filter
     that gates BUYS only (a holding still leaves on the rank band or on
     eligibility, as in B4), an optional log of the shares held at the start
     of each session, and optional slippage on every fill (buys pay
     `slippage_bps` over the open, sales receive that much under it, as the
-    paper broker does). With buy_filter=None and no slippage it reproduces
+    paper broker does), config.MomentumConfig.min_slot, and `switches`:
+    [(t, n, band, min_slot)], a new book size from session t on, as the live
+    engine changes it (nothing trimmed). With none of them it reproduces
     simulate_rotation exactly (tests/test_diagnosis.py)."""
     o, c = P.a['open'], P.a['close']
     slip = float(slippage_bps) / 1e4
@@ -95,6 +98,9 @@ def rotate(P, score, eligible, n=10, band=None, every=5, capital=ROTATION_CAPITA
         equity[t] = cash + np.nansum(qty * last_px)
         if log:
             held[t] = qty
+        for t_new, *design in switches:
+            if t == t_new:
+                n, band, min_slot = design
         if t < start or (t - start) % every or t + 1 >= T:
             continue
         sc = np.where(eligible[t] & np.isfinite(score[t]), score[t], -np.inf)
@@ -113,7 +119,7 @@ def rotate(P, score, eligible, n=10, band=None, every=5, capital=ROTATION_CAPITA
         slots = n - int((qty > 0).sum())
         target = equity[t] / n
         for j in order:
-            if slots <= 0 or not valid[j]:
+            if slots <= 0 or not valid[j] or (min_slot and (rank[j] >= band or cash < min_slot * target)):
                 break
             if qty[j] > 0 or not np.isfinite(o[t + 1, j]) or (buy_ok is not None and not buy_ok[t + 1, j]) \
                     or (buy_filter is not None and not buy_filter[t, j]):

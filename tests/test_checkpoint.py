@@ -26,6 +26,13 @@ def test_flagged_sessions_reads_the_oldest_ca_suspect(tmp_path):
     assert checkpoint.latch_tripped(str(tmp_path))
 
 
+def test_a_trip_counts_after_the_latch_file_removed_itself(tmp_path):
+    (tmp_path / 'state.json').write_text(json.dumps({'breakers': {'trips': ['2027-01-04']}}))
+    assert checkpoint.latch_tripped(str(tmp_path))
+    (tmp_path / 'state.json').write_text(json.dumps({'breakers': {'trips': []}}))
+    assert not checkpoint.latch_tripped(str(tmp_path))
+
+
 def test_run_end_to_end_on_fake_sources(tmp_path):
     rng = np.random.default_rng(4)
     dates = pd.bdate_range('2016-07-01', pd.Timestamp.today())
@@ -50,6 +57,7 @@ def test_run_end_to_end_on_fake_sources(tmp_path):
                   'equity': [50_000.0, 45_000.0, 145_000.0, 150_000.0]}).to_csv(state / 'equity.csv', index=False)
     with open(state / 'state.json', 'w') as fh:
         json.dump({'initial_cash': 50_000.0, 'positions': [],
+                   'designs': [{'from': str(dates[-3].date()), 'top_n': 15, 'band': 30, 'min_slot': 0.5}],
                    'flows': [{'session': '2026-11-03', 'amount': 100_000.0}]}, fh)
     report = checkpoint.run(str(tmp_path / 'out'), fetch=fetch, get_list=lambda: (syms, 'fake list'),
                             state_dir=str(state), get_funds=lambda: {'Smallcap funds': {
@@ -60,7 +68,8 @@ def test_run_end_to_end_on_fake_sources(tmp_path):
         assert heading in report
     assert 'net of ₹1,00,000 moved in' in report or 'net of ₹100,000 moved in' in report
     assert '| Smallcap funds (2): median |' in report and 'share the live sleeve beat' in report
-    assert '| 6 months |' in report and (tmp_path / 'out' / 'CHECKPOINT.md').exists()
+    assert f'B4 (10 names, 15 names from {dates[-3].date()})' in report
+    assert '| 6 months | 10 names |' in report and '| 24 months | 15 names |' in report and (tmp_path / 'out' / 'CHECKPOINT.md').exists()
 
 
 def test_window_return_needs_the_start_covered():

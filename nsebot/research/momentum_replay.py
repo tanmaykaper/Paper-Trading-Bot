@@ -1,5 +1,6 @@
 """Replay the LIVE momentum engine over real history and compare it with the
-research simulator's B4 (docs/RESEARCH.md, round 6).
+research simulator's B4 (docs/RESEARCH.md, round 6), both at the deployed
+book size (config.MomentumConfig).
 
     python -m nsebot.research.momentum_replay --out research_results
 
@@ -32,9 +33,11 @@ from ..config import BotConfig
 from ..engine.momentum import MomentumEngine, MomentumMarket
 from ..ledger import Ledger
 from ..listing import nse_equities
+from .diagnosis import rotate
+from .experiments import Panel, locked_bars
 from .hurdle import curve
 from .phase5 import FETCH_START, WIN_END, WIN_START, fetch_range
-from .phase5b import by_year, ever_eligible, july_years, momentum_book
+from .phase5b import by_year, ever_eligible, july_years
 
 logger = logging.getLogger(__name__)
 
@@ -68,9 +71,12 @@ def run(out_dir, fetch=None, get_list=None):
     broad = {s: d for s, d in raw.items() if ever_eligible(d)}
     index_df = fetch([INDEX_SYMBOL], FETCH_START, end)[INDEX_SYMBOL]
 
-    P, research, _ = momentum_book(broad)
+    P, m = Panel(broad), BotConfig().momentum
     c = P.df['close']
     mom = (c.shift(21) / c.shift(252) - 1).to_numpy()
+    buy_ok, sell_ok = locked_bars(P)
+    research, _, _ = rotate(P, mom, P.liquid, n=m.top_n, band=m.band_mult * m.top_n, min_slot=m.min_slot,
+                            buy_ok=buy_ok, sell_ok=sell_ok)
     start = P.dates[int(np.argmax(np.isfinite(mom).sum(axis=1) >= 20))]
     live, L, counts = replay(broad, index_df, start, tempfile.mkdtemp(prefix='nsebot_replay_'))
     last = min(live.index[-1], research.index[-1])

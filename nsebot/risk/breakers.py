@@ -19,6 +19,12 @@ to this account — a far better reason to stop:
                       workflow) so it survives a fresh checkout; deleting it
                       resumes trading and restarts the drawdown from that
                       day's equity, so it doesn't instantly re-trip.
+                      With drawdown_resume_sessions set (the momentum
+                      sleeve), the latch lifts itself after that many
+                      sessions in the same way: in the backtests a latch
+                      nobody deleted kept only 11-36% of the final wealth
+                      (docs/REVIEW_2026-12.md section 2). Every trip is kept
+                      in the state's `trips`.
   TRADES PER DAY      intraday overtrading cap.
   KILL SWITCH         a file named STOP_TRADING in the working directory.
 
@@ -53,15 +59,21 @@ class CircuitBreakers:
         self.latch_dir = latch_dir or workdir        # ...the drawdown latch here
         self.s = {'consecutive_losses': 0, 'cooldown_left': 0, 'reduced': False, 'reduced_left': 0,
                   'session': None, 'trades_today': 0, 'realised_today': 0.0,
-                  'peak_equity': None, 'halted_for_session': False, 'latched': False}
+                  'peak_equity': None, 'halted_for_session': False, 'latched': False,
+                  'latched_sessions': 0, 'trips': []}
+        self.notice = None                           # set on the check that trips or lifts a timed latch
         if state:
             self.s.update(state)
 
     # ── lifecycle ───────────────────────────────────────────────────────────
-    def start_session(self, session_date):
+    def start_session(self, session_date, elapsed=1):
+        """`elapsed`: sessions since the last one started (more than 1 after
+        missed runs), so an automatic latch counts sessions, not runs."""
         session_date = str(session_date)
         if self.s['session'] == session_date:
             return
+        if self.s.get('latched'):
+            self.s['latched_sessions'] = int(self.s.get('latched_sessions') or 0) + max(int(elapsed), 1)
         if self.s['session'] is not None and self.s['cooldown_left'] > 0:
             self.s['cooldown_left'] -= 1
         if self.s['session'] is not None and self.s.get('reduced'):
@@ -109,20 +121,39 @@ class CircuitBreakers:
             reasons.append(f'kill switch file {self.cfg.kill_switch_file} present')
 
         latch = os.path.join(self.latch_dir, f'{DRAWDOWN_LATCH}_{self.mode}')
+        wait = int(self.cfg.drawdown_resume_sessions or 0)
+        held = int(self.s.get('latched_sessions') or 0)
+        self.notice = None
+        if self.s.get('latched') and wait and held >= wait and os.path.exists(latch):
+            os.remove(latch)                         # served its time: lifted like a human's reset, below
+            self.notice = f'DRAWDOWN LATCH LIFTED after {held} sessions — buying resumes'
         if self.s.get('latched') and not os.path.exists(latch):
-            # A human deleted the latch: resume, measuring drawdown from here.
+            # The latch is gone (a human deleted it, or it just expired):
+            # resume, measuring drawdown from here.
             self.s['latched'] = False
+            self.s['latched_sessions'] = 0
             self.s['peak_equity'] = float(equity)
         peak = self.s['peak_equity'] or equity
         dd = (peak - equity) / peak if peak > 0 else 0.0
         if dd >= self.cfg.max_drawdown_pct and not os.path.exists(latch):
-            self.s['latched'] = True
+            when = str(self.s['session'] or date.today())
+            self.s.update({'latched': True, 'latched_sessions': 0,
+                           'trips': list(self.s.get('trips') or []) + [when]})
+            if wait:
+                self.notice = (f'DRAWDOWN LATCH TRIPPED: {dd:.1%} below the peak — no buying for {wait} sessions, '
+                               f'sales go on')
             os.makedirs(self.latch_dir, exist_ok=True)
             with open(latch, 'w') as fh:
-                fh.write(f'{self.mode} drawdown {dd:.1%} from peak {peak:,.0f} on {self.s["session"] or date.today()}\n'
-                         f'Delete this file to resume new entries.\n')
+                fh.write(f'{self.mode} drawdown {dd:.1%} from peak {peak:,.0f} on {when}\n'
+                         + (f'New entries resume by themselves after {wait} sessions. Delete this file to '
+                            f'resume sooner.\n' if wait else 'Delete this file to resume new entries.\n'))
         if os.path.exists(latch):
-            reasons.append(f'max drawdown breaker latched ({latch}) — delete it to resume')
+            if wait and self.s.get('latched'):
+                left = wait - int(self.s.get('latched_sessions') or 0)
+                reasons.append(f'max drawdown breaker latched ({latch}) — buying resumes by itself in {left} '
+                               f'session(s); delete the file to resume sooner')
+            else:                                    # no timer, or a file a human put there: only a human lifts it
+                reasons.append(f'max drawdown breaker latched ({latch}) — delete it to resume')
 
         day_pnl = self.s['realised_today'] + float(open_pnl)
         if self.cfg.daily_loss_limit_pct and equity > 0 and day_pnl <= -self.cfg.daily_loss_limit_pct * equity:

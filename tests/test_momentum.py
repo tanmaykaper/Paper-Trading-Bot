@@ -16,6 +16,7 @@ from nsebot.engine import MomentumEngine, MomentumMarket
 from nsebot.ledger import Ledger
 from nsebot.listing import ListUnavailable, nse_equities, parse_equity_list
 from nsebot.notify import fy_tax_estimate, momentum_report
+from nsebot.research.diagnosis import rotate
 from nsebot.research.experiments import Panel, locked_bars, simulate_rotation
 from nsebot.risk import CircuitBreakers
 from nsebot.signals.momentum import MomentumRanker
@@ -57,6 +58,15 @@ def research_world(n_sym=100, T=520, illiquid=(0, 1, 2, 3), drying=(4, 5, 6), se
             vol[400 + 15 * (i - 4):] = 1_000.0
         u[f'M{i:02d}'] = _frame(dates, close, vol)
     return u, _index(dates)
+
+
+B4_10 = {'top_n': 10, 'band_mult': 3, 'min_slot': 0.0}      # the book until Dec 2026
+DEPLOYED = {}                                                # config.MomentumConfig as it stands
+
+
+def full_cfg(**kw):
+    cfg = BotConfig()
+    return dataclasses.replace(cfg, momentum=dataclasses.replace(cfg.momentum, **kw))
 
 
 def small_cfg(**kw):
@@ -134,7 +144,8 @@ def test_ranker_matches_the_research_panel_with_gaps_listings_and_delistings():
             assert bool(table.loc[s, 'eligible']) == bool(P.liquid[t, j]), (t, s)
 
 
-def test_live_engine_trades_exactly_what_the_research_simulator_measured(tmp_path):
+@pytest.mark.parametrize('design', [B4_10, DEPLOYED], ids=['10 names', 'deployed'])
+def test_live_engine_trades_exactly_what_the_research_simulator_measured(tmp_path, design):
     """Run the live engine session by session and the research simulator over
     the same history: same equity every day, same total costs. (Gapless,
     on-tick prices and zero slippage remove the only two places the live path
@@ -145,13 +156,19 @@ def test_live_engine_trades_exactly_what_the_research_simulator_measured(tmp_pat
     mom = (c.shift(21) / c.shift(252) - 1).to_numpy()
     assert float(np.nanmax(c.to_numpy())) < 5_000                       # one tick grid throughout
     buy_ok, sell_ok = locked_bars(P)
-    research, research_costs = simulate_rotation(P, mom, P.liquid, n=10, buy_ok=buy_ok, sell_ok=sell_ok)
-    start = int(np.argmax(np.isfinite(mom).sum(axis=1) >= 20))
+    cfg = full_cfg(**design)
+    n, band = cfg.momentum.top_n, cfg.momentum.band_mult * cfg.momentum.top_n
+    research, research_costs, _ = rotate(P, mom, P.liquid, n=n, band=band, min_slot=cfg.momentum.min_slot,
+                                         buy_ok=buy_ok, sell_ok=sell_ok)
+    if design is B4_10:                                                  # the simulator every round used
+        ref, ref_costs = simulate_rotation(P, mom, P.liquid, n=10, buy_ok=buy_ok, sell_ok=sell_ok)
+        assert ref.equals(research) and ref_costs == research_costs
+    start = int(np.argmax(np.isfinite(mom).sum(axis=1) >= 2 * n))
     valid = (P.liquid & np.isfinite(mom)).sum(axis=1)[start:]
-    assert valid.min() >= 20                                             # the data-fault guard never fires
+    assert valid.min() >= 2 * n                                          # the data-fault guard never fires
 
-    eng, L = engine(tmp_path)
-    market = MomentumMarket(u, idx)
+    eng, L = engine(tmp_path, cfg)
+    market = MomentumMarket(u, idx, cfg.momentum)
     reps = [eng.run(market, d) for d in P.dates[start:]]
 
     eq = L.equity_history().set_index('session')['equity']
@@ -163,9 +180,52 @@ def test_live_engine_trades_exactly_what_the_research_simulator_measured(tmp_pat
     trades = L.closed_trades()
     engine_costs = float(trades['costs'].sum()) + sum(p.meta['entry_costs'] for p in L.positions)
     assert engine_costs == pytest.approx(research_costs, abs=0.05)
-    assert len(trades) >= 8 and len(L.positions) == 10
+    assert len(trades) >= 8 and n - 1 <= len(L.positions) <= n             # at most one slot waits for cash
     reasons = set(trades['exit_reason'].str.split(' \\(').str[0])
     assert 'rebalance: no longer eligible' in reasons and 'rebalance: fell out of the top 30' in reasons
+
+
+def test_the_deployed_design_is_the_one_studied():
+    m = BotConfig().momentum
+    assert (m.top_n, m.band_mult * m.top_n, m.min_slot, m.rebalance_every) == (15, 30, 0.5, 5)
+
+
+def test_a_live_book_that_grows_from_10_to_15_names_matches_the_replay(tmp_path):
+    """The switch of Dec 2026: a fully invested 10-name ledger is picked up by
+    the 15-name engine. Nothing is trimmed, slots fill as sales free cash, no
+    false NOT TRADING alarm, and the checkpoint's replay tracks it exactly."""
+    from nsebot.research import checkpoint
+    u, idx = research_world()
+    P = Panel(u)
+    c = P.df['close']
+    mom = (c.shift(21) / c.shift(252) - 1).to_numpy()
+    start = int(np.argmax(np.isfinite(mom).sum(axis=1) >= 30))
+    switch = start + 53                                                   # between two rebalances
+    old, new = full_cfg(**B4_10), full_cfg()
+    eng, L = engine(tmp_path, old)
+    market = MomentumMarket(u, idx, old.momentum)
+    for d in P.dates[start:switch]:
+        eng.run(market, d)
+    assert len(L.positions) == 10
+    before = {p.symbol: p.qty for p in L.positions}
+    eng, L = engine(tmp_path, new)
+    market = MomentumMarket(u, idx, new.momentum)
+    reps = [eng.run(market, d) for d in P.dates[switch:]]
+    first = next(r for r in reps if r['rebalanced'])
+    assert {s for s, q in before.items()} - {s[0] for s in first['selling']} <= {p[0] for p in first['holdings']}
+    assert not any('NOT TRADING' in w for r in reps for w in r['warnings'])
+    waited = [r for r in reps if r.get('slots_waiting')]
+    assert waited and 'wait for a sale' in momentum_report(waited[0], 50_000)
+    # No crumbs: cash covered half a slot every time (whole shares can round just under it).
+    assert all((q[1] + 1) * q[2] >= 0.5 * r['equity'] / 15 for r in reps for q in r['placed'])
+    assert 13 <= len(L.positions) <= 15
+
+    assert [(d['top_n'], d['band']) for d in L.state['designs']] == [(10, 30), (15, 30)]
+    switches = checkpoint.design_switches(L.dir, P.dates)
+    assert [P.dates[t].date().isoformat() for t, *_ in switches][1] == first['asof']
+    replay = checkpoint.replay(P, mom, P.liquid, start, 50_000.0, switches=switches)
+    eq = L.equity_history().set_index('session')['equity']
+    assert np.abs(eq.to_numpy() - replay.loc[P.dates[start:]].round(2).to_numpy()).max() <= 0.011
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -332,6 +392,27 @@ def test_the_55pct_latch_stops_buys_but_never_sales(tmp_path):
     assert [s[0] for s in rep['selling']] == ['S5']
     assert (tmp_path / 'BREAKER_TRIPPED_momentum').exists()
     assert momentum_breakers().max_drawdown_pct == 0.55
+    assert rep['alert'].startswith('DRAWDOWN LATCH TRIPPED: 7')
+
+
+def test_the_latch_lifts_itself_after_21_sessions_and_the_book_buys_again(tmp_path):
+    cfg = small_cfg()
+    u, idx, dates = small_world()
+    market = MomentumMarket(u, idx, cfg.momentum)
+    L = Ledger(str(tmp_path), 'momentum', 50_000)
+    L.state['breakers'] = {'peak_equity': 200_000.0}
+    L.save()
+    latch, reps = tmp_path / 'BREAKER_TRIPPED_momentum', []
+    for d in dates[60:87]:                                    # every run a fresh process, as on GitHub
+        eng, L = engine(tmp_path, cfg)
+        reps.append(eng.run(market, d))
+        assert latch.exists() == (len(reps) <= 21)
+    assert not any(r['placed'] for r in reps[:21]) and 'in 1 session(s)' in reps[20]['breakers'][0]
+    assert reps[21]['alert'] == 'DRAWDOWN LATCH LIFTED after 21 sessions — buying resumes'
+    assert not reps[21]['breakers'] and L.state['breakers']['peak_equity'] < 60_000
+    assert [p[0] for p in reps[25]['placed']] == ['S0', 'S1']              # the next rebalance
+    assert L.state['breakers']['trips'] == [str(dates[60].date())]
+    assert [bool(r.get('alert')) for r in reps].count(True) == 2           # one email headline each way
 
 
 def test_too_few_eligible_stocks_skips_the_rebalance_instead_of_selling_the_book(tmp_path):
@@ -475,7 +556,7 @@ def test_momentum_cli_end_to_end(tmp_path, monkeypatch):
     state = str(tmp_path / 'state')
     assert main(['momentum', '--state', state]) == 0
     L = Ledger(state, 'momentum', 50_000)
-    assert L.state['last_processed'] and len(L.state['pending']) == 10
+    assert L.state['last_processed'] and len(L.state['pending']) == 15
     assert main(['momentum', '--state', state]) == 0                     # same session: no-op
     assert len(Ledger(state, 'momentum', 50_000).equity_history()) == 1
     assert main(['status', '--state', state]) == 0

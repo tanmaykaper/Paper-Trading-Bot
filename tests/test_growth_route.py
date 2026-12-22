@@ -277,11 +277,11 @@ def test_progress_counts_a_transfer_as_neither_profit_nor_loss(tmp_path):
 # V4 (kept off): the live filter matches the research
 # ═════════════════════════════════════════════════════════════════════════════
 def test_v4_is_off_in_the_deployed_config():
-    assert BotConfig().momentum.max_jump == 0.0 and BotConfig().momentum.top_n == 10
+    assert BotConfig().momentum.max_jump == 0.0
 
 
 def test_v4_never_buys_a_recent_jumper_but_never_sells_one_for_it(tmp_path):
-    cfg = small_cfg(max_jump=0.15)
+    cfg = small_cfg(max_jump=0.15, band_mult=2)
     u, idx, dates = small_world()
     jumpy = dict(u, S0=_scale(u['S0'], 50, 1.2))                   # +20% in one session, 10 bars ago
     rep = engine(tmp_path / 'a', cfg)[0].run(MomentumMarket(jumpy, idx, cfg.momentum), dates[60])
@@ -306,10 +306,12 @@ def test_live_v4_trades_what_the_research_filter_measured(tmp_path):
     r = c / c.shift(1) - 1
     nojump = (r.rolling(63, min_periods=40).max() < 0.15).to_numpy()
     buy_ok, sell_ok = locked_bars(P)
-    research, _, _ = diagnosis.rotate(P, mom, P.liquid, n=10, buy_ok=buy_ok, sell_ok=sell_ok, buy_filter=nojump)
-    start = int(np.argmax(np.isfinite(mom).sum(axis=1) >= 20))
     cfg = BotConfig()
     cfg = dataclasses.replace(cfg, momentum=dataclasses.replace(cfg.momentum, max_jump=0.15))
+    m = cfg.momentum
+    research, _, _ = diagnosis.rotate(P, mom, P.liquid, n=m.top_n, band=m.band_mult * m.top_n, min_slot=m.min_slot,
+                                      buy_ok=buy_ok, sell_ok=sell_ok, buy_filter=nojump)
+    start = int(np.argmax(np.isfinite(mom).sum(axis=1) >= 2 * m.top_n))
     eng, L = engine(tmp_path, cfg)
     market = MomentumMarket(u, idx, cfg.momentum)
     for d in P.dates[start:]:

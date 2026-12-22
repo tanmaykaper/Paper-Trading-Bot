@@ -38,7 +38,7 @@ A lean NSE trading engine with three modes that share one risk core. **Since 3 N
 
 | Mode | Status | Product | Data | When it runs | Strategy |
 |---|---|---|---|---|---|
-| **momentum** | **active: the whole book** | CNC (delivery), paper only | NSE's equity list + Yahoo daily bars (free) | 17:40 IST on weekdays, GitHub Actions | The 10 strongest of every NSE-listed stock by 12-1 momentum, re-ranked every 5 sessions |
+| **momentum** | **active: the whole book** | CNC (delivery), paper only | NSE's equity list + Yahoo daily bars (free) | 17:40 IST on weekdays, GitHub Actions | The 15 strongest of every NSE-listed stock by 12-1 momentum, re-ranked every 5 sessions |
 | **swing** | **shadow** since 11 Dec 2026: ₹50,000 notional, not in the book | CNC (delivery), paper only while in shadow | NSE's equity list + NSE results filings + Yahoo daily bars + free news headlines (Yahoo, Google News) | after the close on weekdays, GitHub Actions | E1: a top-30% 12-1 momentum stock whose results beat the market by 4% or more over the results day and the next, bought at the following open; stop 15% under that close, out after 40 sessions; sentiment can lift or block a setup but never sizes it |
 | **intraday** | retired 3 Nov 2026 | MIS (5x margin) | Yahoo 5-minute bars (free) | never (flat) | Opening-range breakout with VWAP and volume confirmation, long and short |
 
@@ -69,7 +69,11 @@ All numbers below come from the bot's own code run on real NSE data, net of Zero
 - Post-results drift, dated to the second by NSE's filings, is the one short-horizon edge that held on unseen data. Held broadly as E1, it made +2.83% a trade on 2022–26 but lost on 2014–17. It replaced L1 in shadow on 12 Dec 2026 (§9–12).
 
 **Momentum is the whole book now.**
-- **Size and filter re-tested, nothing changed.** Round 10 ([`docs/RESEARCH.md`](docs/RESEARCH.md)) re-tested the design for a 3–5 year horizon on ₹1.5L: top 5, 7, 10 or 15, with and without a filter against stocks that just jumped. Its pre-registered rule kept the deployed design, **top 10, 12-1 momentum, every 5 sessions**.
+- **15 names since Dec 2026, 10 before.** Same ranking, same exit below rank 30 (round 19, [`docs/REVIEW_2026-12.md`](docs/REVIEW_2026-12.md) §3).
+  - After heavy slippage and tax, 2010–26: 24.3% a year against 21.2% for 10 names, with a worst fall of 57% against 62%.
+  - The evidence is post-hoc and the gain comes from 2018 on, so treat it as a moderate bet, not a proven one.
+  - The new slots fill as sales free cash, which took about 3 months in the backtests. The backtest figures below are for the 10-name book.
+- **Size and filter tested in Nov 2026, nothing changed then.** Round 10 ([`docs/RESEARCH.md`](docs/RESEARCH.md)) re-tested the design for a 3–5 year horizon on ₹1.5L: top 5, 7, 10 or 15, with and without a filter against stocks that just jumped. Its pre-registered rule kept the deployed design, **top 10, 12-1 momentum, every 5 sessions**.
   - Holding 5 or 7 names fell 59–68% at worst.
   - The filter's lead came almost entirely from the years it was found in.
 - **What ₹1,50,000 became in the backtest,** every start date since Jul 2018 (310 three-year and 190 five-year windows):
@@ -105,7 +109,7 @@ All numbers below come from the bot's own code run on real NSE data, net of Zero
 - **Six months of returns can't prove it works.** Since 2018, B4 was ahead of the market after 6 months only 55% of the time, and lost money in 34% of 6-month stretches. After 2 years: 74% ahead, 3% losing.
 - **So the checkpoint tests what 6 months can show** (`study=checkpoint`, pre-registered; runs on the 1st of every month). On or after **31 May 2027**, real money goes on when:
   - the live return is within 5 points of the research replay;
-  - the 55% latch has not tripped;
+  - the 55% latch has never tripped, even if it has since lifted itself;
   - no corporate-action flag is older than 10 sessions.
 - **Beating the market by then is not a condition.** Making it one would mean buying after luck and quitting after bad luck.
 - **The V4 filter is decided there too, on data it has never seen.** It switches on if it leads at 4 of 5 rebalance timings from 3 Nov 2026 by 3+ points. On 20 Nov: 5 of 5, +1.7 points.
@@ -157,11 +161,11 @@ A session that has already been processed is skipped, so re-runs are safe. Misse
    - apply anything newly recorded in `state/momentum/corporate_actions.json`;
    - flag any holding that opened and closed 30%+ under its previous close.
 3. Fill the last rebalance's orders at today's open: sales first, then buys and top-ups in rank order. A stock frozen at its circuit limit all day, or one that didn't trade, gets no fill. A sale that can't fill waits for the next rebalance.
-4. Mark the book to today's closes and check the breakers (55% drawdown latch, kill switch).
+4. Mark the book to today's closes and check the breakers (55% drawdown latch, which lifts itself after 21 sessions; kill switch).
 5. Every 5 sessions, rank every NSE-listed stock that is eligible today (₹5 cr median traded value, price ≥ ₹50, a year of history) by 12-1 momentum.
    - Sell holdings that fell out of the top 30 or stopped being eligible. A flagged corporate-action suspect is never sold here.
-   - Fill empty slots from the top at a tenth of equity each.
-   - After money has moved in, also top every holding still in the top 30 up to that tenth.
+   - Fill empty slots from the top 30 at a fifteenth of equity each, while cash covers at least half a slot.
+   - After money has moved in, also top every holding still in the top 30 up to that fifteenth.
 6. Persist state.
 
 The live engine is checked against the research simulator: run session by session on the same history, it produces the same equity every day and the same total costs (`tests/test_momentum.py`).
@@ -181,16 +185,16 @@ The live engine is checked against the research simulator: run session by sessio
 
 | Control | Swing | Intraday | Momentum |
 |---|---|---|---|
-| Sizing | **Fixed fractional (E1)**: 1.5% of sleeve equity at risk per trade (the hard cap), a tenth of the sleeve at most, scaled only down by the loss-streak breaker and the risk governor; a trade whose round-trip charges exceed 0.15R is skipped. | Half-Kelly on net R, shrunk toward the out-of-sample prior | **Equal weight**: a tenth of equity per slot, as tested |
+| Sizing | **Fixed fractional (E1)**: 1.5% of sleeve equity at risk per trade (the hard cap), a tenth of the sleeve at most, scaled only down by the loss-streak breaker and the risk governor; a trade whose round-trip charges exceed 0.15R is skipped. | Half-Kelly on net R, shrunk toward the out-of-sample prior | **Equal weight**: a fifteenth of equity per slot, as tested |
 | Risk per trade | 1.5% for E1, as tested (half in governor recovery). Kelly is monitored and reported, but doesn't set the size. | 0.5% floor (measured edge is negative) to 2% cap | No stop: a holding leaves when it drops out of the top 30 or stops being eligible |
 | Buying power | Cash × 1 (CNC) | Cash × 5 (MIS margin) | Cash × 1 (CNC); sale proceeds fund the same open's buys |
-| Other caps | E1: 10 positions, 15% total open risk, ≤10% of the sleeve in one name, no sector cap (none was tested), ≤1% of the stock's daily traded value, never a name the momentum sleeve holds or is buying. The regime dial doesn't cap its entries (none was tested). | 3 positions, 5% total open risk, 1 per sector | 10 positions; no sector cap (none was tested) |
+| Other caps | E1: 10 positions, 15% total open risk, ≤10% of the sleeve in one name, no sector cap (none was tested), ≤1% of the stock's daily traded value, never a name the momentum sleeve holds or is buying. The regime dial doesn't cap its entries (none was tested). | 3 positions, 5% total open risk, 1 per sector | 15 positions; no sector cap (none was tested) |
 | Consecutive-loss breaker | 3 losses in a row halve the size until a winner or 5 sessions. Never sizes up. | 3 losses: done for the day. The next session trades at half size until a winner, then reduced size expires anyway. | None |
 | Edge monitor | Warns when the bot's own Kelly estimate is negative after 60 or more trades | Same | — |
 | Paralysis alert | Warns (and emails) after 3 sessions in a row with signals and free slots but no entry | — | Warns after 2 rebalances in a row that buy nothing despite free slots; skips (and warns about) a rebalance that sees implausibly few eligible stocks, a data fault, rather than selling the book |
 | Corporate actions | — | — | A 30%+ gap down at the open and the close freezes the holding (never sold by a rebalance) and warns every run until `corporate_actions.json` records it. Splits are rescaled automatically, including ones Yahoo adjusts late |
 | Daily loss limit | 5% | 3%, closes everything | None |
-| Drawdown latch | 25% from peak: entries stop until a human deletes `state/<mode>/BREAKER_TRIPPED_<mode>` (committed by the workflow, so it survives fresh checkouts). Deleting it restarts the drawdown from that day's equity. | Same | **55%** from peak (its backtested worst was 53.6%); stops buys, never sales. Same file rule. Money moved in raises the peak by the same rupees, so a deposit never hides a drawdown |
+| Drawdown latch | 25% from peak: entries stop until a human deletes `state/<mode>/BREAKER_TRIPPED_<mode>` (committed by the workflow, so it survives fresh checkouts). Deleting it restarts the drawdown from that day's equity. | Same | **55%** from peak; stops buys, never sales. It has been reached in backtests (9 of 15 runs at heavy slippage), so it lifts itself after 21 sessions, with an alert each way. Deleting the file lifts it sooner. Money moved in raises the peak by the same rupees, so a deposit never hides a drawdown |
 | Kill switch | Create a file named `STOP_TRADING` | Same | Same |
 
 **Book-level risk governor** (`nsebot/risk/governor.py`, state in `state/governor/`). The momentum run marks the whole real book each evening against fixed levels: ₹1,50,000 start, ₹1,40,000 floor, ₹1,32,000 hard floor.

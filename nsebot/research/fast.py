@@ -110,7 +110,7 @@ DESIGNS = [
 # ═════════════════════════════════════════════════════════════════════════════
 # Books
 # ═════════════════════════════════════════════════════════════════════════════
-def phase_runs(P, score, eligible, n=10, every=5, band=30, capital=CAPITAL, phases=PHASES):
+def phase_runs(P, score, eligible, n=10, every=5, band=30, capital=CAPITAL, phases=PHASES, min_slot=0.0):
     start = int(np.argmax(np.isfinite(score).sum(axis=1) >= 2 * n))
     buy_ok, sell_ok = locked_bars(P)
     out = []
@@ -118,7 +118,7 @@ def phase_runs(P, score, eligible, n=10, every=5, band=30, capital=CAPITAL, phas
         m = score.copy()
         m[start:start + k] = np.nan
         out.append(rotate(P, m, eligible, n=n, every=every, band=band, capital=capital,
-                          buy_ok=buy_ok, sell_ok=sell_ok)[0])
+                          buy_ok=buy_ok, sell_ok=sell_ok, min_slot=min_slot)[0])
     return out
 
 

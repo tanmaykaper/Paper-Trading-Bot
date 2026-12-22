@@ -270,18 +270,25 @@ class GovernorConfig:
 
 @dataclass
 class MomentumConfig:
-    """CNC cross-sectional momentum over every NSE-listed stock: design B4.
+    """CNC cross-sectional momentum over every NSE-listed stock: B4's ranking
+    and rank-30 exit, held as 15 names since Dec 2026 (10 before).
 
-    The only design to pass the pre-registered test on a symbol list without
-    hindsight (docs/RESEARCH.md, round 6): untouched Jul 2018 – Jul 2023
-    +22.6% CAGR against +21.7% for the median smallcap fund; Jul 2018 – Oct
-    2026 +30.2% against +24.5% for the best; worst drawdown 52.8%. Round 10
-    re-tested its size (top 5/7/10/15) and the V4 buy filter for the owner's
-    3-5 year horizon and kept B4 top 10. Every number below is the value
-    tested; changing one invalidates that evidence.
+    B4 is the only design to pass the pre-registered test on a symbol list
+    without hindsight (docs/RESEARCH.md, round 6). Fifteen names is the
+    owner's choice after a POST-HOC study (round 19, docs/REVIEW_2026-12.md
+    section 3): 2010-26 after 30 bps slippage and tax, 24.3% a year against
+    21.2% for 10 names, worst fall 57% against 62%. The gain comes from 2018
+    on; 2010-18 was about level. Every number below is the value tested.
     """
-    top_n: int = 10                          # equal-weight slots
-    band_mult: int = 3                       # keep a holding until it leaves the top band_mult x top_n
+    top_n: int = 15                          # equal-weight slots
+    band_mult: int = 2                       # keep a holding until it leaves the top band_mult x top_n
+    # Buy only names inside that band, and only while cash covers this share
+    # of a full slot. Without it a book with an empty slot and little cash
+    # walks down the whole list to whatever one share it can afford, pays the
+    # ₹15 DP charge to sell it a week later, and calls the slot full. Tested
+    # with the 15 names: returns level within noise, tiny or out-of-band buys
+    # 10% -> 1% (round 19). 0 is the original B4 rule: any rank, any size.
+    min_slot: float = 0.5
     rebalance_every: int = 5                 # sessions between rebalances
     lookback: int = 252                      # 12-1 momentum: close `skip` sessions ago over close
     skip: int = 21                           # ...`lookback` sessions ago, minus one
@@ -405,6 +412,8 @@ class BreakerConfig:
                                              # moment reduced size falls below the economic floor
     daily_loss_limit_pct: float = 0.03       # realised + open P&L today vs sleeve equity (0 = off)
     max_drawdown_pct: float = 0.25           # from peak: halt ALL entries until a human resets
+    drawdown_resume_sessions: int = 0        # ...or for this many sessions, then resume with the
+                                             # drawdown restarted (0 = only a human resets it)
     max_trades_per_day: int = 0              # 0 = no cap
     kill_switch_file: str = 'STOP_TRADING'
 
@@ -470,14 +479,18 @@ def swing_breakers():
 
 
 def momentum_breakers():
-    # B4's worst backtested fall was 52.8% (2018-26), deeper than any fund's.
-    # The 25% latch the dip sleeve uses would halt it in an ordinary bad year,
-    # so this sleeve gets its own at 55% — beyond anything it has done, as a
-    # checkpoint for a human. No loss-streak breaker, daily loss limit or
-    # trade cap: none was in the tested rules, and a weekly list does not
-    # need them.
+    # The 25% latch the dip sleeve uses would halt momentum in an ordinary bad
+    # year, so this sleeve has its own at 55%. That is NOT out of reach: on
+    # the prices and turnover visible at the time, this 15-name book fell 55%
+    # in 2 of 15 backtests at 5 bps slippage and 9 of 15 at 30 bps, all near
+    # the low of Mar 2020 (the 10-name book: 12 and 13). A latch nobody lifted
+    # then kept 11-18% of the wealth of the same book without one; lifted
+    # after 21 sessions, 95-104%. So it stops buying for 21 sessions and then
+    # lifts itself, with the drawdown restarted (docs/REVIEW_2026-12.md
+    # section 2). No loss-streak breaker, daily loss limit or trade cap: none
+    # was in the tested rules, and a weekly list does not need them.
     return BreakerConfig(max_consecutive_losses=0, daily_loss_limit_pct=0.0,
-                         max_drawdown_pct=0.55, max_trades_per_day=0)
+                         max_drawdown_pct=0.55, drawdown_resume_sessions=21, max_trades_per_day=0)
 
 
 def intraday_breakers():

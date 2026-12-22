@@ -1,5 +1,6 @@
-"""Momentum (CNC) sleeve: own the ten strongest stocks in the NSE market,
-re-ranked every five sessions — research design B4 (docs/RESEARCH.md, round 6).
+"""Momentum (CNC) sleeve: own the fifteen strongest stocks in the NSE market,
+re-ranked every five sessions — research design B4 (docs/RESEARCH.md, round 6),
+held as 15 names instead of 10 since Dec 2026 (round 19).
 
 One call per session, after the close:
 
@@ -11,11 +12,13 @@ One call per session, after the close:
               lower) or if the stock did not trade that session. A sale that
               cannot fill waits for the next rebalance, as tested.
   2 MARK      equity at today's closes, then the breakers: a 55% drawdown
-              latch and the kill switch. Breakers stop buys, never sales.
+              latch (lifts itself after 21 sessions) and the kill switch.
+              Breakers stop buys, never sales.
   3 REBALANCE every 5 sessions: rank every eligible stock by 12-1 momentum;
               sell holdings that dropped out of the top 30 or stopped being
-              eligible; fill empty slots from the top, each sized at a tenth
-              of equity at the close.
+              eligible; fill empty slots from the top 30, each sized at a
+              fifteenth of equity at the close, while cash covers at least
+              half of one.
   4 PERSIST   state.json, trades.csv, equity.csv under state/momentum/.
 
 Live-data guards the backtest never needed:
@@ -45,6 +48,12 @@ Live-data guards the backtest never needed:
   * Split anchors. Besides the rolling anchor, each holding keeps the bar it
     was bought on, so a split Yahoo adjusts days late is still caught on the
     next rebalance day (whose fetch covers the entry date).
+  * A bigger book. When top_n grows (10 to 15, Dec 2026) nothing is trimmed:
+    the new slots fill as sales free cash, about three months at the median.
+    Trimming at once led by a point over the next year in the backtests, too
+    little and too unsteady (ahead 58% of the time) to add partial sales for
+    (round 19). state.json's `designs` keeps the date each size took effect,
+    for the checkpoint's replay.
   * Money moved in. Cash swept in from a retired sleeve (receive()) is put
     to work at the next rebalance: every holding still in the band is topped
     up to an equal share of equity, and empty slots are filled at that size.
@@ -217,7 +226,7 @@ class MomentumEngine:
 
         due = self.rebalance_due(market, asof)
         elapsed = market.sessions_between(st['last_processed'], asof) if st.get('last_processed') else 0
-        self.breakers.start_session(asof.date())
+        self.breakers.start_session(asof.date(), elapsed=elapsed)
         self.book.closed_today = []
         st.setdefault('pending', [])
 
@@ -232,6 +241,9 @@ class MomentumEngine:
         # 2 ── mark and breakers ─────────────────────────────────────────────
         equity = self.book.equity(lambda s: market.last_close(s, asof))
         verdict = self.breakers.check(equity)
+        if self.breakers.notice:
+            report['alert'] = self.breakers.notice            # headlines the email
+            report['warnings'].append(self.breakers.notice)
         directive = self.governor(asof, equity) if self.governor is not None else None
         if directive is not None:
             halt = directive.halts(self.mode, self.cfg.governor)
@@ -584,6 +596,9 @@ class MomentumEngine:
         st['last_eligible'] = eligible
         report['rebalanced'] = True
         band = m.band_mult * m.top_n
+        designs = st.setdefault('designs', [])
+        if not designs or (designs[-1]['top_n'], designs[-1]['band']) != (m.top_n, band):
+            designs.append({'from': str(asof.date()), 'top_n': m.top_n, 'band': band, 'min_slot': m.min_slot})
         held = {p.symbol: p for p in L.positions}
         cash = L.cash
 
@@ -614,9 +629,10 @@ class MomentumEngine:
                                   'signal_time': str(asof), 'reason': reason})
             report['selling'].append((sym, pos.qty, reason))
 
-        # Buys: empty slots from the top, a tenth of equity each. Only names
-        # that pass the V4 filter are bought; after money has moved in, every
-        # holding still in the band is also topped up to that tenth.
+        # Buys: empty slots from the top, an equal share of equity each. Only
+        # names that pass the V4 filter are bought and, with min_slot on, only
+        # in-band names while cash covers min_slot of a share; after money has moved in, every
+        # holding still in the band is also topped up to a full share.
         slots = m.top_n - (len(held) - len(selling))
         report['slots_free'] = slots
         if not verdict.entries_allowed:
@@ -639,6 +655,8 @@ class MomentumEngine:
                 continue
             if slots <= 0 or not row.get('buyable', True):
                 continue
+            if m.min_slot and (int(row['rank']) >= band or cash < m.min_slot * target):
+                continue                                  # fully invested: the slot waits for a sale
             candidates += 1
             qty = int(min(target, cash) // ref)
             if qty < 1:
@@ -648,8 +666,10 @@ class MomentumEngine:
             slots -= 1
         if deploy:
             st['deploy_inflow'] = False
+        if m.min_slot and slots > 0 and cash < m.min_slot * target:
+            report['slots_waiting'] = {'slots': slots, 'of': m.top_n, 'needs': round(m.min_slot * target, 2)}
 
-        # Paralysis watch: free slots and candidates, but nothing bought.
+        # Paralysis watch: free slots, candidates and the cash for one, but nothing bought.
         n = int(st.get('starved_rebalances', 0))
         if report['placed'] or report['slots_free'] <= 0:
             n = 0

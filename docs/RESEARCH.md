@@ -528,6 +528,17 @@ Pre-registered in `nsebot/research/swing_wf.py` and committed before the run; de
 - **Clean check: not confirmed.** −0.67% a trade on 55 trades (t −0.38). The window effectively began in Jun 2014 (too few scored names before), had too few trades to judge, and was poor for momentum too (+4.2% a year).
 - **2022–26 (already seen):** +2.83% a trade on 195 trades, CAGR +11.2% against the 69-trade design's +2.3%. Momentum made +46.3%.
 
+## Round 19: fifteen names and a latch that lifts itself (22 Dec 2026)
+
+**Post-hoc, and deployed on the owner's decision.** Unlike rounds 6–18 this was not pre-registered: about 75 configurations were tried on 2008–2026 data for all listed symbols, with eligibility on the prices and turnover visible each day. Delisted stocks are missing. Full tables: [`REVIEW_2026-12.md`](REVIEW_2026-12.md) §2–3.
+
+- **15 names, still selling below rank 30.** After 30 bps slippage and tax, 2010–26: 24.3% a year against 21.2% for 10 names; worst drawdown −57% against −62%; 10% of 2-year stretches lost money against 16%. The gain comes from 2018 on; 2010–18 was about level.
+- **Buys must rank in the top 30, with cash for half a slot.** Return level within noise; tiny or out-of-band buys fell from 10% to 1%. Without it the switch would fill the five new slots with single shares.
+- **Nothing is trimmed at the switch.** The new slots fill as sales free cash: 13 or more names after about 3 months at the median, 9 months at the 90th percentile. Trimming at once led by 1.1 points over the next year on average before tax, and was ahead in 58% of 270 overlapping cases: too weak to add partial sales for.
+- **The 55% latch lifts itself after 21 sessions,** with the drawdown restarted from that day. In the 15-name runs that tripped, that kept 95–104% of the wealth of a book without a latch; a latch nobody lifted kept 11–18%.
+- **The checkpoint's conditions are unchanged.** Its replay switches from 10 to 15 names on the session the live book did (`designs` in state.json). A latch trip still counts after the file removes itself (`trips`). V4's test stays on 10 names, as registered.
+- **Check on real prices,** Jan 2024 – Dec 2026: live engine +109%, simulator +104%, daily-return correlation 0.99.
+
 ## What the evidence supports
 
 1. **Swing: S4b dip reversion is not proven, and round 5 points negative.**
@@ -550,10 +561,11 @@ Pre-registered in `nsebot/research/swing_wf.py` and committed before the run; de
      - Worst drawdowns around 50%.
    - Round 7: the live engine reproduces the research within a few tenths of a point on real data.
    - Expect to beat the median smallcap fund, plausibly the best one, with drawdowns near 50%.
-   - It runs live on paper from 5 Oct 2026 with its own 55% latch. Forward results are the remaining test.
+   - It runs live on paper from 5 Oct 2026 with its own 55% latch (self-lifting since round 19). Forward results are the remaining test.
 8. **From 3 Nov 2026 momentum is the whole book.**
    - Intraday and swing are retired (round 9 and docs/DIAGNOSIS.md).
    - Round 10 re-tested the book's size and the V4 filter for a 3–5 year horizon and kept B4 top 10 unchanged.
+   - Round 19 moved it to 15 names with the same rank-30 exit: post-hoc evidence, the owner's decision.
 9. **Nothing tested since makes it faster or more aggressive without a worse left tail.**
    - Round 11 tried 6-1 momentum, faster rebalancing, a tighter hold band, volatility targeting and margin; B4 top 10 stays.
    - Six months of live returns can't settle whether it works: a working B4 trails the market over 6 months 45% of the time.

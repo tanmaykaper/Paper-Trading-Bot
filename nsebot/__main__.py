@@ -312,7 +312,10 @@ def cmd_momentum(args):
     job_summary(md)
     if any(rep.get(k) for k in ('filled', 'closed', 'placed', 'topups', 'selling', 'breakers', 'warnings',
                                 'actions', 'received')):
-        send_email(f"nsebot momentum {rep['asof']} — equity ₹{rep.get('equity', 0):,.0f}", md)
+        head = f"{rep['alert']} · " if rep.get('alert') else ''
+        send_email(f"{head}nsebot momentum {rep['asof']} — equity ₹{rep.get('equity', 0):,.0f}", md)
+    if rep.get('alert'):
+        print(f"::warning::{rep['alert']}")                 # shown on the run's page even with email off
     return 0
 
 

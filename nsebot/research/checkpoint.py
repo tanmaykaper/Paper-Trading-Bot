@@ -12,9 +12,10 @@ does the live bot do what the research says it does? It reports:
     the same first decision (5 Oct 2026), on today's data.
   2 The V4 forward test (round 10's follow-up): B4 top 10 against V4 top 10
     from 3 Nov 2026, when V4 was coded and left off, on data neither saw.
-  3 What a stretch of 6, 12 or 24 months says: how often B4 top 10 was ahead
+  3 What a stretch of 6, 12 or 24 months says: how often B4 was ahead
     of an equal-weight hold of every eligible stock over such a stretch since
-    Jul 2018, and how often it lost money, all 5 phases.
+    Jul 2018, and how often it lost money, all 5 phases, as 10 names and as
+    the deployed book.
   4 The pre-registered checkpoint, with each condition's status today.
 
 PRE-REGISTERED CHECKPOINT (written before the data it judges exists). On or
@@ -30,6 +31,12 @@ section 3 shows how often a working B4 trails the market over 6 months,
 and acting on that would mean buying after luck and quitting after bad luck.
 V4 is switched on at the checkpoint only if it is ahead of B4 at 4 or more
 of the 5 phases from 3 Nov 2026 AND its median lead is at least 3 points.
+
+The book went from 10 to 15 names in Dec 2026 (RESEARCH.md, round 19). The
+conditions above are unchanged; two readings follow the switch: the replay in
+(a) changes size on the session the live book did, and (b) reads the trips
+kept in state.json, because the latch file now removes itself after 21
+sessions. V4's test stays on 10 names, as registered.
 """
 
 import argparse
@@ -41,6 +48,7 @@ import sys
 import numpy as np
 import pandas as pd
 
+from ..config import MomentumConfig
 from ..listing import nse_equities
 from .diagnosis import BENCHMARKS, JUMP, LIVE_START, adjusted, ca_events, live_ledger, live_twr, rotate, scores
 from .experiments import Panel, locked_bars
@@ -58,6 +66,7 @@ V4_PHASES, V4_LEAD = 4, 0.03
 CA_SESSIONS = 10
 LIVE_CAPITAL = 50_000.0
 CAPITAL = 150_000.0
+B4_10 = (10, 30, 0.0)                         # (names, sell below rank, min_slot) until Dec 2026
 SPANS = ((126, '6 months'), (252, '12 months'), (504, '24 months'))
 
 
@@ -107,13 +116,32 @@ def window_return(series, start, end):
     return float(b.iloc[-1] / a.iloc[-1] - 1)
 
 
-def replay(Q, score, eligible, t0, capital, buy_filter=None, shift=0):
-    """The research book started fresh at the close of session t0 + shift."""
+def deployed():
+    m = MomentumConfig()
+    return m.top_n, m.band_mult * m.top_n, m.min_slot
+
+
+def design_switches(state_dir, dates):
+    """[(t, names, band, min_slot)]: each book size the live engine recorded,
+    from the first of its rebalances that used it. Before the first record the
+    book held B4's 10 names."""
+    p = os.path.join(state_dir, 'state.json')
+    if not os.path.exists(p):
+        return []
+    with open(p) as fh:
+        designs = json.load(fh).get('designs') or []
+    return [(int(np.searchsorted(dates, pd.Timestamp(d['from']))), int(d['top_n']), int(d['band']),
+             float(d.get('min_slot', 0.0))) for d in designs]
+
+
+def replay(Q, score, eligible, t0, capital, buy_filter=None, shift=0, switches=()):
+    """The research book started fresh at the close of session t0 + shift, with
+    10 names until a switch says otherwise."""
     m = score.copy()
     m[:t0 + shift] = np.nan
     buy_ok, sell_ok = locked_bars(Q)
     return rotate(Q, m, eligible, n=10, capital=capital, buy_ok=buy_ok, sell_ok=sell_ok,
-                  buy_filter=buy_filter)[0]
+                  buy_filter=buy_filter, switches=switches)[0]
 
 
 def base_rates(curves, mkt, span, start=WIN_START, step=5):
@@ -153,7 +181,17 @@ def flagged_sessions(state_dir, dates):
 
 
 def latch_tripped(state_dir):
-    return any(n.startswith('BREAKER_TRIPPED') for n in os.listdir(state_dir)) if os.path.isdir(state_dir) else False
+    """Has it EVER tripped: a latch file, or a trip the state remembers after
+    the file removed itself."""
+    if not os.path.isdir(state_dir):
+        return False
+    if any(n.startswith('BREAKER_TRIPPED') for n in os.listdir(state_dir)):
+        return True
+    p = os.path.join(state_dir, 'state.json')
+    if not os.path.exists(p):
+        return False
+    with open(p) as fh:
+        return bool((json.load(fh).get('breakers') or {}).get('trips'))
 
 
 def _p(v):
@@ -194,14 +232,17 @@ def run(out_dir, fetch=None, get_list=None, state_dir=os.path.join('state', 'mom
         e = eq.set_index(pd.to_datetime(eq['session']))['equity'].astype(float)
         e = e[e.index <= last]
         live = live_twr(e, flows, initial)
-        r = replay(Q, mom, P.liquid, t0, LIVE_CAPITAL)
+        switches = design_switches(state_dir, P.dates)
+        r = replay(Q, mom, P.liquid, t0, LIVE_CAPITAL, switches=switches)
+        sizes = ', '.join(['10 names'] + [f'{n} names from {P.dates[t].date()}' for t, n, *_ in switches
+                                          if t < len(P.dates) and n != 10])
         rep = r.loc[e.index[-1]] / r.iloc[t0] - 1 if e.index[-1] in r.index else r.iloc[-1] / r.iloc[t0] - 1
         m_ret = mkt.loc[e.index[-1]] / mkt.iloc[t0] - 1 if e.index[-1] in mkt.index else np.nan
         gap = live - rep
         md += [f'From the {LIVE_START.date()} close to {e.index[-1].date()} ({len(e) - 1} sessions):', '',
                '| | return |', '|---|---|',
                f'| Live sleeve, time-weighted (net of ₹{sum(flows.values()):,.0f} moved in) | {_p(live)} |',
-               f'| Research replay of B4 top 10 from the same first decision | {_p(rep)} |',
+               f'| Research replay of B4 ({sizes}) from the same first decision | {_p(rep)} |',
                f'| **Gap (live − replay)** | **{_p(gap)}** |',
                f'| Equal-weight hold of every eligible stock | {_p(m_ret)} |', '',
                '_The replay uses corporate-action-adjusted prices and today\'s Yahoo data; the live book '
@@ -266,13 +307,15 @@ def run(out_dir, fetch=None, get_list=None, state_dir=os.path.join('state', 'mom
         md += ['_No data after 3 Nov 2026 yet._', '']
 
     # ── 3 what a stretch says ────────────────────────────────────────────────
-    curves = phase_runs(Q, mom, P.liquid)
     md += ['## 3. What 6, 12 or 24 months of results can tell you', '',
-           '| stretch | B4 ahead of the market | B4 lost money | median lead over the market |',
-           '|---|---|---|---|']
-    for span, label in SPANS:
-        a, lo, x = base_rates(curves, mkt, span)
-        md.append(f'| {label} | {a:.0%} | {lo:.0%} | {_p(x)} |' if np.isfinite(a) else f'| {label} | — | — | — |')
+           '| stretch | book | ahead of the market | lost money | median lead over the market |',
+           '|---|---|---|---|---|']
+    for n, band, min_slot in dict.fromkeys((B4_10, deployed())):
+        curves = phase_runs(Q, mom, P.liquid, n=n, band=band, min_slot=min_slot)
+        for span, label in SPANS:
+            a, lo, x = base_rates(curves, mkt, span)
+            md.append(f'| {label} | {n} names | ' + (f'{a:.0%} | {lo:.0%} | {_p(x)} |' if np.isfinite(a)
+                                                    else '— | — | — |'))
     md += ['', '_Every start date since Jul 2018, all 5 phases, ₹1.5L book, CNC costs. The market is an '
                'equal-weight hold of every eligible stock. If B4 is as good as its backtest, a 6-month stretch '
                'behind the market is this common anyway; if it has no edge at all, about half are._', '']
