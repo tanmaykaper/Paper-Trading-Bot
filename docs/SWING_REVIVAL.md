@@ -323,7 +323,7 @@ L1 was built into the live engine first (`nsebot/signals/leader.py`,
 `config.swing_leader_config()`). A test confirms the live signal fires on
 exactly the lab rule's stocks and days, with the same stops and order. The
 study and its gate were committed before any bar after 30 Jun 2022 was
-looked at (`nsebot/research/swing_holdout.py`, commit 02dcc83), and it ran
+looked at (`nsebot/research/swing_holdout.py`, commit 2d66099), and it ran
 once.
 
 Coverage was 100% of today's 2,648 listed symbols (1,707 in the panel). The
