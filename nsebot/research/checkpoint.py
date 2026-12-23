@@ -49,6 +49,7 @@ import numpy as np
 import pandas as pd
 
 from ..config import MomentumConfig
+from ..data import fill_sessions
 from ..listing import nse_equities
 from .diagnosis import BENCHMARKS, JUMP, LIVE_START, adjusted, ca_events, live_ledger, live_twr, rotate, scores
 from .experiments import Panel, locked_bars
@@ -208,6 +209,7 @@ def run(out_dir, fetch=None, get_list=None, state_dir=os.path.join('state', 'mom
     raw = fetch(symbols, FETCH_START, end)
     broad = {s_: d for s_, d in raw.items() if ever_eligible(d)}
     index_df = fetch([INDEX_SYMBOL], FETCH_START, end)[INDEX_SYMBOL]
+    index_df, _ = fill_sessions(index_df, raw, since=LIVE_START)       # the live bot's calendar
     idx_dates = pd.DatetimeIndex(pd.to_datetime(index_df['datetime']))
     on_index = {s_: d[pd.to_datetime(d['datetime']).isin(idx_dates)].reset_index(drop=True)
                 for s_, d in broad.items()}

@@ -110,6 +110,7 @@ Save each job, then click **Test run**. It should report `204`, and a run should
 - **Why 09:22 for intraday.** GitHub stops any job after 6 hours. Starting at 09:22 leaves time for setup and the final save before the 15:10 square-off. The opening range (09:15–09:30) is read from Yahoo's history, so nothing is lost by starting then.
 - **Why 17:20 and 17:45.** Yahoo's daily bar is final by about 15:45 IST, so any time after that works. The two jobs are staggered so they don't hit Yahoo at the same moment.
 - **NSE holidays.** The bots find no new session and do nothing.
+- **Days Yahoo leaves blank.** The daily bots take their calendar from the Nifty. If its close is missing but most of seven large stocks traded, the day still counts, and the report says so (`fill_sessions` in `nsebot/data.py`, added after 22 Dec 2026).
 - **Renewing the token.** Generate a new token and paste it into each job's `Authorization` header in place of the old one. If you forget, the GitHub schedules keep the bots running, just late.
 
 ---

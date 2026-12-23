@@ -73,6 +73,10 @@ INTRADAY_UNIVERSE = [
 INDEX_SYMBOL = '^NSEI'      # Nifty 50 — regime input for both modes
 VIX_SYMBOL = '^INDIAVIX'
 
+# Traded every NSE session since 2008: they show which days the market was
+# open when Yahoo's Nifty series has a hole (data.fill_sessions).
+CALENDAR_STOCKS = ('RELIANCE', 'HDFCBANK', 'ICICIBANK', 'INFY', 'TCS', 'SBIN', 'ITC')
+
 
 def sector_of(symbol):
     return SECTOR_MAP.get(symbol, 'OTHER')

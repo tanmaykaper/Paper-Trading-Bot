@@ -1,7 +1,9 @@
 import numpy as np
 import pandas as pd
 
-from nsebot.data import YahooProvider, sanitize, to_yahoo, from_yahoo
+from nsebot.data import YahooProvider, fill_sessions, from_yahoo, sanitize, to_yahoo
+from nsebot.engine.market_view import completed_session
+from nsebot.universe import CALENDAR_STOCKS
 
 
 def _yf_like(tickers, n=5, intraday=False):
@@ -34,3 +36,45 @@ def test_intraday_timestamps_become_ist():
 def test_symbol_mapping():
     assert to_yahoo('M&M') == 'M&M.NS' and to_yahoo('^NSEI') == '^NSEI'
     assert from_yahoo('BAJAJ-AUTO.NS') == 'BAJAJ-AUTO'
+
+
+def _bars(dates, close=100.0):
+    return pd.DataFrame({'datetime': pd.DatetimeIndex(dates), 'open': close, 'high': close, 'low': close,
+                         'close': close, 'volume': 1e6})
+
+
+def test_a_day_yahoo_left_blank_in_the_nifty_is_put_back_when_the_big_stocks_traded():
+    """22 Dec 2026: every stock had a close, the Nifty had none."""
+    days = pd.bdate_range('2026-12-14', '2026-12-23')
+    lost = pd.Timestamp('2026-12-22')
+    raw = _bars(days, 25_000.0).assign(close=np.arange(25_000.0, 25_008.0), high=26_000.0).set_index('datetime')
+    raw.loc[lost, 'close'] = np.nan
+    index = sanitize(raw, is_index=True)
+    stocks = {s: _bars(days) for s in CALENDAR_STOCKS}
+    out, back = fill_sessions(index, stocks)
+    assert back == [lost] and list(out['datetime']) == list(days)
+    row = out.set_index('datetime').loc[lost]
+    assert (row[['open', 'high', 'low', 'close']] == 25_005.0).all() and row['volume'] == 0      # 21 Dec's close
+    kept = out[out['datetime'] != lost].reset_index(drop=True)
+    pd.testing.assert_frame_equal(kept, index)                                  # nothing else touched
+    assert fill_sessions(out, stocks)[1] == []
+    assert fill_sessions(index, stocks, since='2026-12-23')[1] == []
+
+
+def test_no_session_is_invented():
+    days = pd.bdate_range('2026-12-14', '2026-12-23')
+    index = _bars(days[:-1], 25_000.0)                                          # 23 Dec missing
+    few = {s: _bars(days) for s in CALENDAR_STOCKS[:3]}                         # three of seven is no majority
+    assert fill_sessions(index, few) == (index, [])
+    assert fill_sessions(index, {}) == (index, [])                              # the extra fetch failed
+    closed = _bars(days).assign(volume=[1e6] * 7 + [0.0]).set_index('datetime')   # a holiday's phantom bar
+    assert fill_sessions(index, {s: sanitize(closed) for s in CALENDAR_STOCKS}) == (index, [])
+    early = {s: _bars(pd.bdate_range('2026-12-01', '2026-12-22')) for s in CALENDAR_STOCKS}
+    assert fill_sessions(index, early) == (index, [])                           # nothing before the index starts
+
+
+def test_a_blank_today_is_a_session_only_after_the_close():
+    days = pd.bdate_range('2026-12-14', '2026-12-22')
+    out, _ = fill_sessions(_bars(days[:-1], 25_000.0), {s: _bars(days) for s in CALENDAR_STOCKS})
+    assert completed_session(out, now='2026-12-22 14:00') == pd.Timestamp('2026-12-21')
+    assert completed_session(out, now='2026-12-22 17:45') == pd.Timestamp('2026-12-22')

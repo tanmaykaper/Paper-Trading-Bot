@@ -21,6 +21,8 @@ import time as _time
 import numpy as np
 import pandas as pd
 
+from .universe import CALENDAR_STOCKS
+
 logger = logging.getLogger(__name__)
 
 IST = 'Asia/Kolkata'
@@ -63,6 +65,34 @@ def sanitize(df, is_index=False, intraday=False):
         return None
     d = d.reset_index(names='datetime')
     return d
+
+
+def fill_sessions(index_df, stocks, since=None):
+    """(index_df with its lost sessions put back, their dates).
+
+    The daily bots take their calendar from the Nifty. Yahoo left its close
+    for 22 Dec 2026 blank while every stock had one, so that session did not
+    exist for the bots: it was never marked, and the next rebalance would have
+    slipped. A day counts as a session when most of CALENDAR_STOCKS traded on
+    it (sanitize() already dropped their blank and zero-volume bars). On
+    2008-2026 data that finds 19 days, all seven stocks trading on each, and
+    never a holiday. The index bar put back is flat at the previous close.
+    `since`: leave holes before that date alone."""
+    dates = pd.DatetimeIndex(pd.to_datetime(index_df['datetime']))
+    traded = pd.Series([d for s in CALENDAR_STOCKS if stocks.get(s) is not None
+                        for d in pd.DatetimeIndex(pd.to_datetime(stocks[s]['datetime'])).unique()],
+                       dtype='datetime64[ns]').value_counts()
+    first = dates[0] if since is None else max(dates[0], pd.Timestamp(since))
+    lost = sorted(d for d in traded.index[traded > len(CALENDAR_STOCKS) / 2] if d > first and d not in dates)
+    if not lost:
+        return index_df, []
+    rows = pd.DataFrame({'datetime': lost, 'volume': 0.0})
+    out = pd.concat([index_df, rows], ignore_index=True).sort_values('datetime', kind='stable', ignore_index=True)
+    out['datetime'] = out['datetime'].astype(index_df['datetime'].dtype)
+    out['close'] = out['close'].ffill()
+    for c in ('open', 'high', 'low'):
+        out[c] = out[c].fillna(out['close'])
+    return out, lost
 
 
 def completed_bars(df, now, interval_minutes):

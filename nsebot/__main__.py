@@ -49,6 +49,28 @@ def _capital(mode):
     return float(os.environ.get(f'{mode.upper()}_CAPITAL', 50_000))
 
 
+def _index(prov, lookback_days):
+    """(the Nifty's daily bars or None, sessions put back into them): a day
+    Yahoo left blank still counts when the big stocks traded on it."""
+    from .data import fill_sessions
+    from .universe import CALENDAR_STOCKS, INDEX_SYMBOL
+    index = prov.daily([INDEX_SYMBOL], lookback_days=lookback_days).get(INDEX_SYMBOL)
+    if index is None:
+        return None, []
+    index, lost = fill_sessions(index, prov.daily(list(CALENDAR_STOCKS), lookback_days=lookback_days))
+    if lost:
+        logger.info(f'no Nifty close on Yahoo for {[str(d.date()) for d in lost]}: counted as sessions, '
+                    'the big stocks traded')
+    return index, lost
+
+
+def _lost_sessions_note(lost, last, asof):
+    """One warning for the lost sessions this run is the first to pass."""
+    new = [str(d.date()) for d in lost if d <= asof and (not last or d > pd.Timestamp(last))]
+    return [f"Yahoo has no Nifty close for {', '.join(new)}: counted as a trading day because the big stocks "
+            'traded'] if new else []
+
+
 def _retired(mode, root='state'):
     """The reason this sleeve takes no new entries, or None while it opens
     positions (active with book capital, or shadow with notional capital)."""
@@ -127,7 +149,7 @@ def cmd_swing(args):
     from .engine.swing import SwingEngine
     from .listing import ListUnavailable
     from .signals import EarningsSignalEngine, LeaderPullbackSignalEngine, PullbackSignalEngine
-    from .universe import INDEX_SYMBOL, SWING_UNIVERSE
+    from .universe import SWING_UNIVERSE
 
     plan = sleeves.load(os.path.join(args.state, 'sleeves.json'))
     strategy = (plan.get('swing') or {}).get('strategy', 'pullback')
@@ -164,7 +186,7 @@ def cmd_swing(args):
                         'the session waits for a later scheduled run. State untouched.\n')
             return 0
     if strategy in ('leader', 'earnings'):
-        index = prov.daily([INDEX_SYMBOL], lookback_days=420).get(INDEX_SYMBOL)
+        index, lost = _index(prov, 420)
         try:
             shared = [os.path.join(args.state, 'momentum', 'nse_equity_list.json')]    # refreshed by every momentum run
             universe, resolved, _ = (_leader_universe(prov, cfg, ledger, held, shared) if index is not None
@@ -181,7 +203,7 @@ def cmd_swing(args):
     else:
         symbols = list(dict.fromkeys(SWING_UNIVERSE + held))
         universe = prov.daily(symbols, lookback_days=400)
-        index = prov.daily([INDEX_SYMBOL], lookback_days=400).get(INDEX_SYMBOL)
+        index, lost = _index(prov, 400)
         resolved, need, n_symbols = len(universe) / max(len(symbols), 1), MIN_RESOLVED, f'{len(symbols)} symbols'
         engine = PullbackSignalEngine(cfg.pullback)
     if index is None or resolved < need:
@@ -198,10 +220,12 @@ def cmd_swing(args):
     if asof is None:
         logger.error('no completed session in the index data')
         return 3
+    last = ledger.state.get('last_processed')
     rep = SwingEngine(cfg, broker, ledger, workdir='.', log=logger.info, latch_dir=ledger.dir,
                       retired=_retired('swing', args.state), sentiment=_sentiment(cfg, ledger.dir),
                       governor=book_governor.reader(args.state, cfg.governor),
                       exclude=lambda _asof: book_governor.held_elsewhere(args.state, 'momentum')).run(market, asof)
+    rep['warnings'].extend(_lost_sessions_note(lost, last, asof))
     rep['shadow'] = shadow
     rep['strategy'] = strategy
     if feed is not None:
@@ -246,8 +270,6 @@ def cmd_momentum(args):
     from .engine.market_view import completed_session
     from .engine.momentum import MomentumEngine, MomentumMarket
     from .listing import ListUnavailable, nse_equities
-    from .universe import INDEX_SYMBOL
-
     from . import book_governor
 
     cfg = BotConfig()
@@ -255,7 +277,7 @@ def cmd_momentum(args):
     ledger = Ledger(args.state, 'momentum', _capital('momentum'))
     engine = MomentumEngine(cfg, PaperBroker(), ledger, workdir='.', log=logger.info, latch_dir=ledger.dir)
     prov = YahooProvider()
-    index = prov.daily([INDEX_SYMBOL], lookback_days=420).get(INDEX_SYMBOL)
+    index, lost = _index(prov, 420)
     asof = completed_session(index) if index is not None else None
     if asof is None:
         msg = 'market data unusable: no completed index session — state left untouched'
@@ -298,6 +320,7 @@ def cmd_momentum(args):
         positions_of=lambda: {mode: [(p.symbol, p.qty) for p in Ledger(args.state, mode, 0).positions]
                               for mode in sleeves.REAL_SLEEVES})
     rep = engine.run(MomentumMarket(universe, index, m), asof)
+    rep['warnings'].extend(_lost_sessions_note(lost, last, asof))
     for (mode, L), (_, amount) in zip(sweeps, received):
         L.move_cash(-amount, asof.date(), 'momentum')
         L.state.setdefault('breakers', {})['peak_equity'] = 0.0

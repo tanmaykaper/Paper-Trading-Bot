@@ -562,6 +562,41 @@ def test_momentum_cli_end_to_end(tmp_path, monkeypatch):
     assert main(['status', '--state', state]) == 0
 
 
+@pytest.mark.parametrize('command', ['momentum', 'swing'])
+def test_a_blank_nifty_day_is_still_processed_and_said_once(tmp_path, monkeypatch, capsys, command):
+    """22 Dec 2026: Yahoo had every stock's close but not the Nifty's, and three
+    momentum runs in a row found nothing to do."""
+    class Blank(FakeProvider):
+        def daily(self, symbols, lookback_days=400):
+            return {s: f.iloc[:-1] if s == '^NSEI' else f for s, f in super().daily(symbols, lookback_days).items()}
+    monkeypatch.setattr(nsebot.data, 'YahooProvider', Blank)
+    monkeypatch.setattr(nsebot.listing, 'nse_equities', lambda *a, **k: (LISTED, 'fake list'))
+    monkeypatch.chdir(tmp_path)
+    today = str(FakeProvider().daily(['RELIANCE'])['RELIANCE']['datetime'].iloc[-1].date())
+    assert main([command, '--state', 'state']) == 0
+    assert Ledger('state', command, 50_000).state['last_processed'] == today
+    assert f'no Nifty close for {today}: counted as a trading day' in capsys.readouterr().out
+    assert main([command, '--state', 'state']) == 0                        # nothing new: not said again
+    assert 'counted as a trading day' not in capsys.readouterr().out
+
+
+def test_a_lost_session_left_blank_for_good_does_not_delay_the_rebalance(tmp_path):
+    from nsebot.data import fill_sessions
+    from nsebot.universe import CALENDAR_STOCKS
+    cfg = small_cfg()
+    u, idx, dates = small_world()
+    hole = idx.drop(index=61).reset_index(drop=True)                      # dates[61] never gets a Nifty close
+    filled, lost = fill_sessions(hole, {s: u['S0'] for s in CALENDAR_STOCKS})
+    assert lost == [dates[61]]
+    due = {}
+    for name, index in (('hole', hole), ('filled', filled)):
+        eng, _ = engine(tmp_path / name, cfg)
+        market = MomentumMarket(u, index, cfg.momentum)
+        reps = {d: eng.run(market, d) for d in [dates[60]] + list(dates[62:67])}
+        due[name] = [d for d, r in reps.items() if r['rebalanced']]
+    assert due == {'hole': [dates[60], dates[66]], 'filled': [dates[60], dates[65]]}
+
+
 def test_momentum_cli_refuses_without_a_list_or_enough_data(tmp_path, monkeypatch):
     def no_list(*a, **k):
         raise ListUnavailable('NSE unreachable and no saved list exists')
