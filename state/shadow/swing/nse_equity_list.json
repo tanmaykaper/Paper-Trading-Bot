@@ -1,5 +1,5 @@
 {
-"fetched": "2026-12-22",
+"fetched": "2026-12-23",
 "source": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
 "series": [
 "EQ",
@@ -2160,6 +2160,7 @@
 "SIL",
 "SILGO",
 "SILINV",
+"SILLVERTON",
 "SILVERTUC",
 "SIMBHALS",
 "SIMPLEXINF",
@@ -2305,6 +2306,7 @@
 "SUVIDHAA",
 "SUYOG",
 "SUZLON",
+"SVATANTRA",
 "SVGLOBAL",
 "SVLL",
 "SVPGLOB",
