@@ -23,10 +23,10 @@
     "score": 5.3241,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-CUPID-1",
-    "anchor_date": "2026-12-23",
-    "anchor_open": 404.1000061035156,
-    "anchor_close": 408.25,
-    "gap_checked": "2026-12-23"
+    "anchor_date": "2026-12-24",
+    "anchor_open": 410.0,
+    "anchor_close": 405.3500061035156,
+    "gap_checked": "2026-12-24"
    }
   },
   {
@@ -49,10 +49,10 @@
     "score": 4.795,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-STLTECH-2",
-    "anchor_date": "2026-12-23",
-    "anchor_open": 534.0,
-    "anchor_close": 560.0499877929688,
-    "gap_checked": "2026-12-23"
+    "anchor_date": "2026-12-24",
+    "anchor_open": 566.0,
+    "anchor_close": 577.2000122070312,
+    "gap_checked": "2026-12-24"
    }
   },
   {
@@ -75,10 +75,10 @@
     "score": 3.6712,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-SIGMAADV-3",
-    "anchor_date": "2026-12-23",
-    "anchor_open": 982.0,
-    "anchor_close": 976.0499877929688,
-    "gap_checked": "2026-12-23"
+    "anchor_date": "2026-12-24",
+    "anchor_open": 970.0999755859375,
+    "anchor_close": 947.2000122070312,
+    "gap_checked": "2026-12-24"
    }
   },
   {
@@ -101,10 +101,10 @@
     "score": 3.2975,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-BLISSGVS-4",
-    "anchor_date": "2026-12-23",
-    "anchor_open": 763.0,
-    "anchor_close": 749.9000244140625,
-    "gap_checked": "2026-12-23"
+    "anchor_date": "2026-12-24",
+    "anchor_open": 758.9000244140625,
+    "anchor_close": 747.5,
+    "gap_checked": "2026-12-24"
    }
   },
   {
@@ -127,10 +127,10 @@
     "score": 2.5397,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-INDSWFTLAB-7",
-    "anchor_date": "2026-12-23",
-    "anchor_open": 309.20001220703125,
-    "anchor_close": 302.1499938964844,
-    "gap_checked": "2026-12-23"
+    "anchor_date": "2026-12-24",
+    "anchor_open": 302.0,
+    "anchor_close": 303.5,
+    "gap_checked": "2026-12-24"
    }
   },
   {
@@ -153,10 +153,10 @@
     "score": 1.9902,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-HFCL-8",
-    "anchor_date": "2026-12-23",
+    "anchor_date": "2026-12-24",
     "anchor_open": 174.0,
-    "anchor_close": 173.86000061035156,
-    "gap_checked": "2026-12-23"
+    "anchor_close": 173.8300018310547,
+    "gap_checked": "2026-12-24"
    }
   },
   {
@@ -179,10 +179,10 @@
     "score": 1.913,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-AEROFLEX-9",
-    "anchor_date": "2026-12-23",
-    "anchor_open": 504.0,
-    "anchor_close": 502.1000061035156,
-    "gap_checked": "2026-12-23"
+    "anchor_date": "2026-12-24",
+    "anchor_open": 515.0,
+    "anchor_close": 531.0999755859375,
+    "gap_checked": "2026-12-24"
    }
   },
   {
@@ -205,10 +205,10 @@
     "score": 2.1416,
     "last_bar": "2026-10-12 00:00:00",
     "order_id": "PAPER-SAKAR-1",
-    "anchor_date": "2026-12-23",
-    "anchor_open": 976.0,
-    "anchor_close": 970.0999755859375,
-    "gap_checked": "2026-12-23"
+    "anchor_date": "2026-12-24",
+    "anchor_open": 980.0,
+    "anchor_close": 980.2999877929688,
+    "gap_checked": "2026-12-24"
    }
   },
   {
@@ -231,10 +231,10 @@
     "score": 2.1945,
     "last_bar": "2026-12-10 00:00:00",
     "order_id": "PAPER-MENONBE-1",
-    "anchor_date": "2026-12-23",
-    "anchor_open": 377.0,
-    "anchor_close": 381.95001220703125,
-    "gap_checked": "2026-12-23",
+    "anchor_date": "2026-12-24",
+    "anchor_open": 385.04998779296875,
+    "anchor_close": 371.5,
+    "gap_checked": "2026-12-24",
     "entry_anchor": {
      "date": "2026-12-11",
      "open": 342.5,
@@ -262,10 +262,10 @@
     "score": 2.0071,
     "last_bar": "2026-12-17 00:00:00",
     "order_id": "PAPER-SGMART-1",
-    "anchor_date": "2026-12-23",
-    "anchor_open": 795.75,
-    "anchor_close": 792.2999877929688,
-    "gap_checked": "2026-12-23",
+    "anchor_date": "2026-12-24",
+    "anchor_open": 792.0,
+    "anchor_close": 802.1500244140625,
+    "gap_checked": "2026-12-24",
     "entry_anchor": {
      "date": "2026-12-18",
      "open": 821.0,
@@ -274,13 +274,62 @@
    }
   }
  ],
- "pending": [],
+ "pending": [
+  {
+   "action": "SELL",
+   "symbol": "SAKAR",
+   "qty": 15,
+   "ref_price": 980.2999877929688,
+   "signal_time": "2026-12-24 00:00:00",
+   "reason": "fell out of the top 30 (rank 35)"
+  },
+  {
+   "action": "BUY",
+   "spec": {
+    "symbol": "SANSERA",
+    "side": "LONG",
+    "qty": 1,
+    "product": "CNC",
+    "ref_price": 5393.2001953125,
+    "stop": 0.0,
+    "signal_time": "2026-12-24 00:00:00",
+    "tag": "nbm1224SANSERA",
+    "meta": {
+     "trigger": "momentum_12_1",
+     "score": 1.8048,
+     "rank": 6
+    }
+   },
+   "order_id": "PAPER-SANSERA-1",
+   "placed": "2026-12-24 00:00:00"
+  },
+  {
+   "action": "BUY",
+   "spec": {
+    "symbol": "ATHERENERG",
+    "side": "LONG",
+    "qty": 4,
+    "product": "CNC",
+    "ref_price": 2160.60009765625,
+    "stop": 0.0,
+    "signal_time": "2026-12-24 00:00:00",
+    "tag": "nbm1224ATHERENERG",
+    "meta": {
+     "trigger": "momentum_12_1",
+     "score": 1.7317,
+     "rank": 8
+    }
+   },
+   "order_id": "PAPER-ATHERENERG-2",
+   "placed": "2026-12-24 00:00:00"
+  }
+ ],
  "breakers": {
   "consecutive_losses": 2,
   "cooldown_left": 0,
   "reduced": false,
   "reduced_left": 0,
-  "session": "2026-12-23",
+  "session": "2026-12-24",
   "trades_today": 0,
   "realised_today": 0.0,
   "peak_equity": 148617.97831032114,
@@ -289,13 +338,13 @@
   "latched_sessions": 0,
   "trips": []
  },
- "last_processed": "2026-12-23",
+ "last_processed": "2026-12-24",
  "traded_today": [],
  "trade_seq": 15,
  "low_eligible_runs": 0,
- "last_eligible": 842,
+ "last_eligible": 846,
  "starved_rebalances": 0,
- "sessions_since_rebalance": 4,
+ "sessions_since_rebalance": 0,
  "flows": [
   {
    "session": "2026-11-03",
@@ -311,5 +360,13 @@
  "deploy_inflow": false,
  "actions_applied": [
   "BHAGYANGR-2026-10-08-demerger"
+ ],
+ "designs": [
+  {
+   "from": "2026-12-24",
+   "top_n": 15,
+   "band": 30,
+   "min_slot": 0.5
+  }
  ]
 }

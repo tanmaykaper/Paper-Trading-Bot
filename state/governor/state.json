@@ -3,16 +3,16 @@
  "baseline": 150000.0,
  "floor": 140000.0,
  "hard_floor": 132000.0,
- "session": "2026-12-23",
- "session_index": 7,
- "equity": 139492.76054104525,
+ "session": "2026-12-24",
+ "session_index": 8,
+ "equity": 139914.96085842806,
  "cycles_completed": 0,
- "sessions_in_cycle": 1,
+ "sessions_in_cycle": 2,
  "recovery_started": "2026-12-23",
  "last_recovered_index": null,
  "killed_on": null,
  "kill_reason": null,
- "event": "entered recovery",
+ "event": "",
  "history": [
   {
    "session": "2026-12-14",
@@ -48,24 +48,29 @@
    "session": "2026-12-23",
    "equity": 139492.76,
    "regime": "RECOVERY"
+  },
+  {
+   "session": "2026-12-24",
+   "equity": 139914.96,
+   "regime": "RECOVERY"
   }
  ],
  "resets": [],
  "_before": {
-  "regime": "NORMAL",
+  "regime": "RECOVERY",
   "baseline": 150000.0,
   "floor": 140000.0,
   "hard_floor": 132000.0,
-  "session": "2026-12-21",
-  "session_index": 6,
-  "equity": 142593.1105166312,
+  "session": "2026-12-23",
+  "session_index": 7,
+  "equity": 139492.76054104525,
   "cycles_completed": 0,
-  "sessions_in_cycle": 0,
-  "recovery_started": null,
+  "sessions_in_cycle": 1,
+  "recovery_started": "2026-12-23",
   "last_recovered_index": null,
   "killed_on": null,
   "kill_reason": null,
-  "event": "",
+  "event": "entered recovery",
   "history": [
    {
     "session": "2026-12-14",
@@ -96,6 +101,11 @@
     "session": "2026-12-21",
     "equity": 142593.11,
     "regime": "NORMAL"
+   },
+   {
+    "session": "2026-12-23",
+    "equity": 139492.76,
+    "regime": "RECOVERY"
    }
   ],
   "resets": []
