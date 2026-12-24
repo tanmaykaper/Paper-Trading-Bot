@@ -1,5 +1,5 @@
 {
-"fetched": "2026-12-23",
+"fetched": "2026-12-24",
 "source": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
 "series": [
 "EQ",
@@ -184,6 +184,7 @@
 "APOLLOTYRE",
 "APOLSINHOT",
 "APOORVA",
+"APPLCONTNR",
 "APTECHT",
 "APTUS",
 "AQYLON",
@@ -453,6 +454,7 @@
 "CAPTRUST",
 "CARBORUNIV",
 "CARERATING",
+"CARLINDIA",
 "CARRARO",
 "CARTRADE",
 "CARYSIL",
@@ -1011,6 +1013,7 @@
 "HONAUT",
 "HONDAPOWER",
 "HORIZONIND",
+"HOTELPOLO",
 "HPAL",
 "HPIL",
 "HPL",
@@ -2474,6 +2477,7 @@
 "UFO",
 "UGARSUGAR",
 "UGROCAP",
+"UJINPHARMA",
 "UJJIVANSFB",
 "ULTRACEMCO",
 "ULTRAMAR",

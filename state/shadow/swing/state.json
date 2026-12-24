@@ -9,7 +9,7 @@
   "cooldown_left": 0,
   "reduced": false,
   "reduced_left": 0,
-  "session": "2026-12-23",
+  "session": "2026-12-24",
   "trades_today": 0,
   "realised_today": 0.0,
   "peak_equity": 50000.0,
@@ -18,8 +18,8 @@
   "latched_sessions": 0,
   "trips": []
  },
- "last_processed": "2026-12-23",
+ "last_processed": "2026-12-24",
  "traded_today": [],
  "trade_seq": 0,
- "tighten_trails": false
+ "tighten_trails": true
 }
