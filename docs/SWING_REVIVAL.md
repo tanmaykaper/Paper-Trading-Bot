@@ -767,3 +767,65 @@ sessions, led by the 2024 election (−7.1%, then +11.6%). With 17 events
 that average is mostly noise, but it gives no reason to stand aside.
 Three Budgets fell on a weekend special session that the price data lacks
 (2015, 2020, 2026), so those rows show the next trading day.
+
+---
+
+## 14 · When a result becomes public (28 Dec 2026)
+
+**The problem.** NSE moved results to a new list, Integrated Filing, during
+2025. E1's feed still asked the old one. By December it held 1 filing
+against 2,522 board meetings and reported success, so results were dated by
+the day of the meeting.
+
+**What dates a result best.** The obvious repair was to read the new list.
+A check of four NSE records against prices (runs 52332452457 and
+52333774294) showed that this alone would not do. It covers the 6,160
+results of Jul–Aug 2024, Jul–Aug 2026 and Oct–Nov 2026 for which a meeting,
+a filing and an announcement all exist:
+
+| record | day 0 against the announcement's | typical move on the session before · day 0 · after |
+|---|---|---|
+| board meeting | a session early for 56–62% | 1.8% · 2.5% · 3.4% |
+| filing (old and new list) | a session late for 21–32% | 2.2% · 3.6% · 2.2% |
+| the company's announcement | — | 1.6% · 3.8% · 2.4% |
+
+- The move is the average size of a liquid stock's excess return that day.
+  About 1.7% is an ordinary day. The reaction starts on day 0 only with the
+  announcement: part of it comes before a filing's day 0, and most of it
+  after a meeting's.
+- Companies announce first and file the paperwork a median of 1–2½ hours
+  later, often after 15:30. Where the filing falls in the next session, E1
+  would measure its reaction from the close *after* the news.
+
+**The change.** `fetch_calendar` reads announcements, both filing lists and
+board meetings. The earliest timestamp in a results season counts, and a
+meeting's date only where there is none. Revised filings are not new
+results. The feed's report states the share of results that carry a time,
+and warns when fewer than 80% of at least 50 do.
+
+**Does E1 still hold?** The dates were chosen on accuracy before this was
+run, and nothing was selected on returns. The same design, on the same
+prices, dated three ways:
+
+| window | dates | trades | net / trade | t | CAGR | max DD |
+|---|---|---|---|---|---|---|
+| Jul 2017 – Jun 2022 | as tested in §10 | 203 | +3.96% | 2.52 | +13.2% | −24.6% |
+| | **announcements (now live)** | 221 | +4.33% | 2.98 | +16.2% | −24.6% |
+| Jul 2022 – Dec 2026 | as tested in §10 | 200 | +2.72% | 2.12 | +10.1% | −17.5% |
+| | new filing list only | 198 | +3.34% | 2.66 | +12.5% | −16.2% |
+| | **announcements (now live)** | 201 | +2.88% | 2.27 | +10.1% | −21.0% |
+
+- "As tested" repeats §10 closely (203 trades at +3.90%, 195 at +2.83%).
+- The drift itself survives the better dates. Leaders with EAR ≥ 8% beat the
+  market over 40 sessions by 5.6% (t 3.5) in 2017–22 and by 3.0% (t 3.1) in
+  2022–26; as tested, by 6.8% (t 3.8) and 2.6% (t 2.5).
+- The worst fall in 2022–26 is deeper, −21.0% against −17.5%, and nearer the
+  sleeve's 25% latch.
+- Differences of this size between the rows are mostly noise. The result is that
+  the edge does not depend on the old dates, not that returns improve.
+- §10's verdict stands: E1 is not confirmed. Its clean window (2014–17) was
+  not re-run, and the shadow record decides.
+
+NSE's announcements before mid-2020 carry their time in `an_dt` instead of
+`exchdisstime`, and its wording changed for part of late 2022, when more
+results fall back to the filing.

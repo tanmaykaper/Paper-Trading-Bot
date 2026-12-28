@@ -32,14 +32,14 @@ That is what the three bots' paper trades would have left you with as real trade
 <!-- progress:end -->
 
 A lean NSE trading engine with three modes that share one risk core. **Since 3 Nov 2026 the whole book runs one of them, momentum**; the other two were retired ([`state/sleeves.json`](state/sleeves.json)) and handed their cash to it. **Since 11 Dec 2026 swing runs again as a shadow sleeve** on ₹50,000 of notional capital outside the book, with sentiment as confluence and veto and a book-level risk governor.
-- Since 12 Dec 2026 its design is E1, the earnings swing: buy a momentum leader the morning after its quarterly results drew a strong reaction, and hold up to 40 sessions. A daily feed reads NSE's results filings.
+- Since 12 Dec 2026 its design is E1, the earnings swing: buy a momentum leader the morning after its quarterly results drew a strong reaction, and hold up to 40 sessions. A daily feed reads companies' results announcements and filings from NSE.
 - It trades its own ₹50,000 of paper money, separate from the book, and its returns have their own table above. Momentum runs exactly as before.
 - E1 made +2.83% net a trade on 2022–26 but failed its clean check on 2014–17, and a book running it beside momentum typically made less than momentum alone ([`docs/SWING_REVIVAL.md`](docs/SWING_REVIVAL.md) §10–12).
 
 | Mode | Status | Product | Data | When it runs | Strategy |
 |---|---|---|---|---|---|
 | **momentum** | **active: the whole book** | CNC (delivery), paper only | NSE's equity list + Yahoo daily bars (free) | 17:40 IST on weekdays, GitHub Actions | The 15 strongest of every NSE-listed stock by 12-1 momentum, re-ranked every 5 sessions |
-| **swing** | **shadow** since 11 Dec 2026: ₹50,000 notional, not in the book | CNC (delivery), paper only while in shadow | NSE's equity list + NSE results filings + Yahoo daily bars + free news headlines (Yahoo, Google News) | after the close on weekdays, GitHub Actions | E1: a top-30% 12-1 momentum stock whose results beat the market by 4% or more over the results day and the next, bought at the following open; stop 15% under that close, out after 40 sessions; sentiment can lift or block a setup but never sizes it |
+| **swing** | **shadow** since 11 Dec 2026: ₹50,000 notional, not in the book | CNC (delivery), paper only while in shadow | NSE's equity list + NSE results announcements and filings + Yahoo daily bars + free news headlines (Yahoo, Google News) | after the close on weekdays, GitHub Actions | E1: a top-30% 12-1 momentum stock whose results beat the market by 4% or more over the results day and the next, bought at the following open; stop 15% under that close, out after 40 sessions; sentiment can lift or block a setup but never sizes it |
 | **intraday** | retired 3 Nov 2026 | MIS (5x margin) | Yahoo 5-minute bars (free) | never (flat) | Opening-range breakout with VWAP and volume confirmation, long and short |
 
 Execution is **paper by default**. A Zerodha Kite Connect adapter switches on when API credentials are configured (see [Kite](#zerodha-kite)).
@@ -66,7 +66,7 @@ All numbers below come from the bot's own code run on real NSE data, net of Zero
 - The swing lab found why: S5 bought bounces that fade, and a ~0.5% round trip beats every short-horizon drift except momentum leaders'.
 - Its replacement L1 passed a sealed Jul 2022 – Dec 2026 holdout: 192 trades, +3.08% net a trade, t 2.13.
 - L1 netted ₹412 after Jul 2024, and its typical quarter made +1.3% against momentum's +11.1% ([`docs/SWING_REVIVAL.md`](docs/SWING_REVIVAL.md) §6–7).
-- Post-results drift, dated to the second by NSE's filings, is the one short-horizon edge that held on unseen data. Held broadly as E1, it made +2.83% a trade on 2022–26 but lost on 2014–17. It replaced L1 in shadow on 12 Dec 2026 (§9–12).
+- Post-results drift, dated by NSE's own records, is the one short-horizon edge that held on unseen data. Held broadly as E1, it made +2.83% a trade on 2022–26 but lost on 2014–17. It replaced L1 in shadow on 12 Dec 2026 (§9–12). Since 28 Dec 2026 the company's announcement dates each result (§14).
 
 **Momentum is the whole book now.**
 - **15 names since Dec 2026, 10 before.** Same ranking, same exit below rank 30 (round 19, [`docs/REVIEW_2026-12.md`](docs/REVIEW_2026-12.md) §3).

@@ -154,11 +154,11 @@ class EarningsSignalConfig:
     this trading design did NOT pass its clean check on Jun 2014 - Jun 2017
     (-0.67% a trade on 55 trades), so it runs on paper only:
 
-      1 DATED      every NSE results filing (to the second it was
-                   disseminated) and results board meeting, from NSE's own
-                   API. Day 0 is the dissemination session, or the next one
-                   for a filing at or after 15:30 IST; a board meeting counts
-                   only when no filing lies within 20 days; one event per
+      1 DATED      every result by the first time NSE published it: the
+                   company's announcement or its filing. Day 0 is that
+                   session, or the next one at or after 15:30 IST; a results
+                   board meeting's date counts only when neither lies
+                   within 20 days; one event per
                    company per 20 days (research/earnings_lab.py's rules,
                    imported, not copied)
       2 REACTION   EAR = the stock's return over day 0 and day 1 minus the
