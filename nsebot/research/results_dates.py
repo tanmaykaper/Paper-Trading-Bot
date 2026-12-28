@@ -11,6 +11,7 @@ meeting's.
 
 import argparse
 import base64
+import collections
 import gzip
 import logging
 import os
@@ -74,10 +75,28 @@ def season(s, start, end):
     return pd.DataFrame(rows, columns=['source', 'symbol', 'kind', 'time', 'period']).drop_duplicates(), notes
 
 
+def wording(s, months=('2017-08', '2018-11', '2020-02', '2021-08', '2022-11', '2024-02', '2025-05', '2025-08', '2026-02', '2026-11')):
+    """How companies word a results announcement, by year, and whether a whole month fits one request."""
+    out = []
+    for m in months:
+        a = pd.Timestamp(m + '-01')
+        st, p, n, sec = ask(s, ANNOUNCED.format(a=_day(a), b=_day(a + pd.offsets.MonthEnd(0))))
+        rec, c = _records(p), collections.Counter()
+        for x in rec:
+            t = str(x.get('attchmntText'))
+            if re.search(r'financial result', t, re.I) or re.search('result', str(x.get('desc')), re.I):
+                t = re.sub(r'^.{2,90}?(?= has )', '<co>', t)
+                t = re.sub(r'(\w+ \d{1,2},? \d{4}|\d{1,2}[-/. ]\w+[-/. ]\d{4})', '<date>', t)
+                c[(x.get('desc'), t[:130])] += 1
+        out += [f'WORDS {m}: {st} {len(rec)} records {n:,}B {sec}s'] + [f'WORDS   {k} {d} :: {t}' for (d, t), k in c.most_common(9)]
+    return out
+
+
 def run(out_dir):
     os.makedirs(out_dir, exist_ok=True)
-    s, out = _session(), []
-    for name, a, b in SEASONS:
+    s = _session()
+    out = wording(s)
+    for name, a, b in ():
         df, notes = season(s, a, b)
         out += [f'## {name}'] + notes + [str(df.groupby(['source', 'kind']).size().to_dict())]
         raw = base64.b64encode(gzip.compress(df.to_csv(index=False).encode())).decode()
