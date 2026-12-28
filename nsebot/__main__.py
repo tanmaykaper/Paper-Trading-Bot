@@ -232,6 +232,8 @@ def cmd_swing(args):
         rep['results_feed'] = feed.detail
         if not feed.ok:
             rep['warnings'].append(f'NSE results feed failed ({feed.detail}): no new earnings entries this session')
+        elif feed.warning:
+            rep['warnings'].append(feed.warning)
     md = swing_report(rep, ledger.contributed)
     print(md)
     job_summary(md)

@@ -215,6 +215,33 @@ def test_a_refused_feed_keeps_the_calendar_and_says_so(tmp_path):
     assert not st.ok and len(cal) == 1                                        # never raises
 
 
+def _nse(announced):
+    """NSE in a results season: 60 companies met on 12 Nov 2026, `announced` of them are timed."""
+    def get(url):
+        if 'to_date=30-11-2026' not in url:
+            return []
+        if 'board-meetings' in url:
+            return [{'bm_symbol': f'C{i}', 'sm_isin': '', 'bm_date': '12-Nov-2026', 'bm_purpose': 'Financial Results'}
+                    for i in range(60)]
+        if 'announcements' in url:
+            return [{'symbol': f'C{i}', 'sm_isin': '', 'exchdisstime': '12-Nov-2026 18:05:00',
+                     'attchmntText': f'C{i} has submitted to the Exchange, the financial results for the period ended x.'}
+                    for i in range(announced)]
+        return {'data': []}
+    return get
+
+
+def test_an_almost_empty_answer_is_not_a_healthy_feed(tmp_path):
+    """Dec 2026: NSE answered every request, but results had moved to another list."""
+    _, st = feed.refresh(str(tmp_path / 'a'), '2026-12-11', get=_nse(1), pause=0, retry_wait=0)
+    assert st.ok and 'only 2% of the 60 results' in st.warning
+    cal, st = feed.refresh(str(tmp_path / 'b'), '2026-12-11', get=_nse(58), pause=0, retry_wait=0)
+    assert st.ok and st.warning == '' and '97% of 60 results timed' in st.detail
+    assert set(cal['source']) == {'meeting', 'announcement'}
+    _, st = feed.refresh(str(tmp_path / 'c'), '2026-11-14', get=_nse(0), pause=0, retry_wait=0)
+    assert st.warning == ''                                       # two days after the meetings: too early to judge
+
+
 # ═════════════════════════════════════════════════════════════════════════════
 # The daily command
 # ═════════════════════════════════════════════════════════════════════════════
@@ -226,14 +253,14 @@ def _state(tmp_path):
     return state
 
 
-def _wire(monkeypatch, tmp_path, ok, last_chance):
+def _wire(monkeypatch, tmp_path, ok, last_chance, warning=''):
     monkeypatch.setattr(nsebot.data, 'YahooProvider', WideProvider)
     monkeypatch.setattr(nsebot.listing, 'nse_equities',
                         lambda *a, **k: ([f'S{k:02d}' for k in range(40)], 'test list'))
     monkeypatch.setitem(SWING_STRATEGIES, 'earnings',
                         lambda: dataclasses.replace(swing_earnings_config(), earnings=EarningsSignalConfig(min_scored=10)))
     cal = pd.DataFrame(columns=feed.COLUMNS)
-    monkeypatch.setattr(feed, 'refresh', lambda folder, today, **k: (cal, feed.FeedStatus(ok, 'test feed')))
+    monkeypatch.setattr(feed, 'refresh', lambda folder, today, **k: (cal, feed.FeedStatus(ok, 'test feed', warning=warning)))
     monkeypatch.setattr(cli, '_last_chance', lambda now=None: last_chance)
     seen = []
     real = SwingEngine.run
@@ -244,13 +271,14 @@ def _wire(monkeypatch, tmp_path, ok, last_chance):
 
 
 def test_the_swing_command_runs_e1_with_the_feed(tmp_path, monkeypatch):
-    seen = _wire(monkeypatch, tmp_path, ok=True, last_chance=False)
+    seen = _wire(monkeypatch, tmp_path, ok=True, last_chance=False, warning='hardly any result is timed')
     state = _state(tmp_path)
     summary = tmp_path / 'summary.md'
     monkeypatch.setenv('GITHUB_STEP_SUMMARY', str(summary))
     assert main(['swing', '--state', str(state)]) == 0
     assert seen == [('earnings', 'EarningsSignalEngine', True)]
     assert '(not applied: this strategy was tested without it)' in summary.read_text()
+    assert '⚠️ **hardly any result is timed**' in summary.read_text()
     assert json.loads((state / 'shadow' / 'swing' / 'state.json').read_text())['last_processed']
 
 

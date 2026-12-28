@@ -29,6 +29,12 @@ A company's events within 20 days of its previous one are the same
 results season and are dropped. Events map to today's symbols by symbol,
 then by ISIN through today's NSE list.
 
+DATES SINCE 28 DEC 2026 (added after the study; SWING_REVIVAL.md section
+14). The runs above dated results by the filings list, which is often a
+session late, and from 2025 mostly by the meeting, usually a session early.
+fetch_calendar now also reads the companies' own results announcements and
+the Integrated Filing list, and the earliest timestamp of a season counts.
+
 THE SIGNAL. EAR = close(day 1) / close(day -1) - 1 minus the equal-weight
 market over the same two sessions: it spans day 0 and day 1, so it holds
 the whole reaction whether results came before, during or after market
@@ -100,6 +106,10 @@ SEASON_DAYS = 20
 MIN_EVENT_COVERAGE = 0.50
 BUCKETS = ((-np.inf, -0.08), (-0.08, -0.04), (-0.04, 0.0), (0.0, 0.04), (0.04, 0.08), (0.08, np.inf))
 RESULT_WORDS = re.compile(r'result', re.I)
+# NSE's fixed sentence for a results announcement, unchanged since at least 2017.
+ANNOUNCED = re.compile(r'submitted to the exchange,? the .{0,60}?financial results? for the', re.I)
+TIMED = ('announcement', 'filing')                  # stamped to the second; a meeting gives only its day
+INTEGRATED_FROM = pd.Timestamp('2025-01-01')        # Integrated Filing replaced the quarterly list during 2025
 SAVED_LIST = os.path.join(os.path.dirname(__file__), '..', '..', 'state', 'momentum', 'nse_equity_list.json')
 RETRY_WAIT_S = 60
 
@@ -177,6 +187,29 @@ def parse_filings(payload):
     return rows
 
 
+def parse_integrated(payload):
+    """Integrated Filing - Financials, NSE's results list since 2025. A
+    revision is not a new result, and carries only the revision's own time."""
+    rows = []
+    for r in _records(payload):
+        when = _when(r.get('broadcast_Date'))
+        sym = str(r.get('symbol') or '').strip()
+        if sym and pd.notna(when) and str(r.get('type_Sub') or 'Original').strip().lower() == 'original':
+            rows.append((sym, '', when, 'filing'))
+    return rows
+
+
+def parse_announcements(payload):
+    """The company's own announcement of its results: the first moment they are public."""
+    rows = []
+    for r in _records(payload):
+        when = _when(r.get('exchdisstime') or r.get('an_dt'))
+        sym = str(r.get('symbol') or '').strip()
+        if sym and pd.notna(when) and ANNOUNCED.search(str(r.get('attchmntText') or '')):
+            rows.append((sym, str(r.get('sm_isin') or '').strip(), when, 'announcement'))
+    return rows
+
+
 def parse_meetings(payload):
     rows = []
     for r in _records(payload):
@@ -205,12 +238,17 @@ def fetch_calendar(start, end, get=None, pause=1.0, retry_wait=RETRY_WAIT_S, giv
     get = get or (lambda url: _get_json(s, url))
     urls = {'filings': NSE_API + '/corporates-financial-results?index=equities&period=Quarterly'
                                  '&from_date={a}&to_date={b}',
+            'integrated': NSE_API + '/integrated-filing-results?index=equities&type=Integrated%20Filing-%20Financials'
+                                    '&period_ended=all&from_date={a}&to_date={b}&page=1&size=20000',
+            'announcements': NSE_API + '/corporate-announcements?index=equities&from_date={a}&to_date={b}',
             'meetings': NSE_API + '/corporate-board-meetings?index=equities&from_date={a}&to_date={b}'}
-    parse = {'filings': parse_filings, 'meetings': parse_meetings}
+    parse = {'filings': parse_filings, 'integrated': parse_integrated, 'announcements': parse_announcements,
+             'meetings': parse_meetings}
     todo = []
     for m in pd.date_range(pd.Timestamp(start).replace(day=1), end, freq='MS'):
         b = min(m + pd.offsets.MonthEnd(0), pd.Timestamp(end))
-        todo += [(m.strftime('%Y-%m'), w, m.strftime('%d-%m-%Y'), b.strftime('%d-%m-%Y')) for w in urls]
+        todo += [(m.strftime('%Y-%m'), w, m.strftime('%d-%m-%Y'), b.strftime('%d-%m-%Y')) for w in urls
+                 if w != 'integrated' or m >= INTEGRATED_FROM]
     rows, failed = [], []
     for attempt in range(2):
         failed, streak = [], 0
@@ -268,7 +306,8 @@ def isin_map(get=None):
 
 def event_sessions(F, ev, isins):
     """(t0 day-0 session, j column, source) for every event that maps to the
-    panel; one per company per results season, filings preferred."""
+    panel; one per company per results season: its earliest announcement or
+    filing, or the board meeting's date where neither lies within 20 days."""
     col = {s: j for j, s in enumerate(F.symbols)}
     if len(ev) == 0:
         return pd.DataFrame(columns=['t0', 'j', 'source'])
@@ -279,19 +318,18 @@ def event_sessions(F, ev, isins):
     out = []
     for sym, g in ev.groupby('panel'):
         j = col[sym]
-        fil = g[g['source'] == 'filing']
-        fdays = fil['when'].dt.normalize().to_numpy()
+        fdays = g.loc[g['source'].isin(TIMED), 'when'].dt.normalize().to_numpy()
         keep = []
         for r in g.sort_values('when').itertuples():
             day = r.when.normalize()
             if r.source == 'meeting' and len(fdays) and \
                     (np.abs((fdays - day.to_datetime64()) / np.timedelta64(1, 'D')) < SEASON_DAYS).any():
                 continue
-            late = r.source == 'filing' and (r.when.hour, r.when.minute) >= CLOSE_IST
+            late = r.source in TIMED and (r.when.hour, r.when.minute) >= CLOSE_IST
             t0 = int(dates.searchsorted(day, side='right' if late else 'left'))
-            keep.append((day, t0, r.source))
+            keep.append((r.when, day, t0, r.source))
         last = None
-        for day, t0, src in sorted(keep, key=lambda x: (x[0], x[2] != 'filing')):
+        for _, day, t0, src in sorted(keep, key=lambda x: x[0]):
             if last is not None and (day - last).days < SEASON_DAYS:
                 continue
             last = day
@@ -350,7 +388,7 @@ def coverage(F, es, a, b):
         have = len(set(sub['j']) & set(names))
         rows.append({'year': f'{y}-{str(y + 1)[2:]}', 'eligible': len(names), 'with_result': have,
                      'share': have / len(names) if len(names) else np.nan, 'events': len(sub),
-                     'filing': int((sub['source'] == 'filing').sum()), 'meeting': int((sub['source'] == 'meeting').sum())})
+                     'filing': int(sub['source'].isin(TIMED).sum()), 'meeting': int((sub['source'] == 'meeting').sum())})
         y += 1
     return rows
 
@@ -390,7 +428,7 @@ def run(out_dir, fetch=None, get_list=None, calendar=None, isins=None):
         ev.to_csv(os.path.join(out_dir, 'results_calendar.csv'), index=False)
     except OSError as e:
         logger.warning(f'calendar not written: {e}')
-    logger.info(f'  {len(ev)} records ({(ev["source"] == "filing").sum() if len(ev) else 0} filings); '
+    logger.info(f'  {len(ev)} records ({ev["source"].isin(TIMED).sum() if len(ev) else 0} timed); '
                 f'{len(failed)} month-requests failed')
     logger.info(f'fetching {len(listed)} symbols, {FETCH_START} to {end}')
     raw = L1.patient(fetch, listed, FETCH_START, end)
@@ -465,7 +503,7 @@ def run(out_dir, fetch=None, get_list=None, calendar=None, isins=None):
 # Report
 # ═════════════════════════════════════════════════════════════════════════════
 def _cov_table(cov):
-    md = ['| year (Jul-Jun) | eligible names | with a dated result | share | events | from filings | from meetings |',
+    md = ['| year (Jul-Jun) | eligible names | with a dated result | share | events | timed by NSE | from meetings |',
           '|---|---|---|---|---|---|---|']
     md += [f"| {r['year']} | {r['eligible']} | {r['with_result']} | {L3._w(r['share'])} | {r['events']:,} | "
            f"{r['filing']:,} | {r['meeting']:,} |" for r in cov]

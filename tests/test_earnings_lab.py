@@ -28,19 +28,64 @@ def test_filings_and_results_meetings_are_parsed_other_meetings_are_not():
     assert E.parse_filings(None) == [] and E.parse_meetings({'oops': 1}) == []
 
 
-def test_the_calendar_asks_both_endpoints_for_every_month_and_records_failures():
+ANNOUNCEMENT = {'symbol': 'ABC', 'sm_isin': 'INE000A01010', 'exchdisstime': '13-Nov-2026 14:02:11',
+                'desc': 'Outcome of Board Meeting',
+                'attchmntText': 'ABC Limited has submitted to the Exchange, the financial results for the period ended '
+                                'September 30, 2026.'}
+INTEGRATED = {'symbol': 'ABC', 'type_Sub': 'Original', 'broadcast_Date': '13-Nov-2026 19:43:11', 'revised_Date': None,
+              'qe_Date': '30-SEP-2026', 'consolidated': 'Consolidated'}
+
+
+def test_announcements_and_integrated_filings_are_parsed_look_alikes_are_not():
+    says = lambda t: dict(ANNOUNCEMENT, attchmntText=t)      # noqa: E731
+    a = E.parse_announcements([
+        ANNOUNCEMENT,
+        says('X has submitted to the Exchange, the unaudited financial results for the quarter and half year ended x.'),
+        says('X has informed the Exchange about Copy of Newspaper Publication of Unaudited Financial Results for the '
+             'quarter ended September 30, 2026.'),
+        says('X has informed the Exchange about reasons for Delayed/Non-submission of Financial Results'),
+        says('X has submitted the Exchange the Voting Results and the Scrutinizer\'s Report'), says(None)])
+    assert len(a) == 2 and a[0] == ('ABC', 'INE000A01010', pd.Timestamp('2026-11-13 14:02:11'), 'announcement')
+    revision = dict(INTEGRATED, type_Sub='Revision', broadcast_Date=None, revised_Date='15-NOV-2026 20:51:20')
+    f = E.parse_integrated({'data': [INTEGRATED, revision], 'totalCount': 2})
+    assert f == [('ABC', '', pd.Timestamp('2026-11-13 19:43:11'), 'filing')]
+    assert E.parse_integrated(None) == [] and E.parse_announcements({'oops': 1}) == []
+
+
+def test_the_first_moment_a_result_is_public_dates_it():
+    """Announced at 14:00 on d5, filed at 19:43, a meeting on the calendar: day 0 is d5.
+    The filing alone would say d6; an evening announcement's meeting alone a day early."""
+    F = _panel()
+    d = F.dates
+    at = lambda i, h: pd.Timestamp(d[i]) + pd.Timedelta(hours=h)      # noqa: E731
+    ev = pd.DataFrame([('ABC', '', at(5, 19.7), 'filing'), ('ABC', '', at(5, 14), 'announcement'),
+                       ('ABC', '', at(5, 0), 'meeting'),
+                       ('XYZ', '', at(8, 0), 'meeting'), ('XYZ', '', at(8, 18), 'announcement'),
+                       ('OLD', '', at(12, 0), 'meeting')], columns=['symbol', 'isin', 'when', 'source'])
+    es = E.event_sessions(F, ev, {}).sort_values('j').reset_index(drop=True)
+    assert es.to_dict('records') == [{'t0': 5, 'j': 0, 'source': 'announcement'},
+                                     {'t0': 9, 'j': 1, 'source': 'announcement'}, {'t0': 12, 'j': 2, 'source': 'meeting'}]
+
+
+def test_the_calendar_asks_every_endpoint_for_every_month_and_records_failures():
     asked = []
 
     def get(url):
         asked.append(url)
         if 'board-meetings' in url and 'from_date=01-08-2018' in url:
             return None
+        if 'announcements' in url:
+            return []
         return {'data': [FILING]} if 'financial-results' in url else {'data': [MEETING]}
     ev, failed = E.fetch_calendar('2018-07-01', '2018-09-30', get=get, pause=0, retry_wait=0)
-    assert len(asked) == 7 and 'from_date=01-07-2018&to_date=31-07-2018' in asked[0]
-    assert asked[-1] == asked[3]                                              # the refused month, asked again
+    assert len(asked) == 10 and 'from_date=01-07-2018&to_date=31-07-2018' in asked[0]
+    assert asked[-1] == asked[5]                                              # the refused month, asked again
     assert failed == [('2018-08', 'meetings')]
     assert set(ev['source']) == {'filing', 'meeting'} and len(ev) == 2       # duplicates collapse
+    assert not any('integrated' in u for u in asked)                          # the new list starts in 2025
+    asked.clear()
+    E.fetch_calendar('2026-11-01', '2026-12-28', get=get, pause=0, retry_wait=0)
+    assert sum('integrated-filing-results' in u for u in asked) == 2 and len(asked) == 8
 
 
 def _panel(T=40, symbols=('ABC', 'XYZ', 'OLD')):
@@ -160,5 +205,5 @@ def test_a_long_run_of_refusals_ends_the_pass_early():
         return {'data': [FILING]} if 'from_date=01-01-2018' in url else None
     ev, failed = E.fetch_calendar('2018-01-01', '2018-12-31', get=get, pause=0, retry_wait=0, give_up=4)
     assert len(ev) == 1
-    assert len(asked) == 2 + 4 + 4                       # Jan; four refusals; the retry pass stops after four too
-    assert len(failed) == 22
+    assert len(asked) == 3 + 4 + 4                       # Jan; four refusals; the retry pass stops after four too
+    assert len(failed) == 33
