@@ -10,21 +10,29 @@ meeting's.
 """
 
 import argparse
-import collections
-import json
+import base64
+import gzip
 import logging
 import os
+import re
 import sys
 import time
 
-from .earnings_lab import NSE_API, _records, _session
+import pandas as pd
+
+from .earnings_lab import NSE_API, _records, _session, parse_meetings
 
 logger = logging.getLogger(__name__)
 
 INTEGRATED = (NSE_API + '/integrated-filing-results?index=equities&type=Integrated%20Filing-%20Financials'
               '&period_ended=all&from_date={a}&to_date={b}&page={page}&size={size}')
 OLD = NSE_API + '/corporates-financial-results?index=equities&period=Quarterly&from_date={a}&to_date={b}'
+MEETINGS = NSE_API + '/corporate-board-meetings?index=equities&from_date={a}&to_date={b}'
 ANNOUNCED = NSE_API + '/corporate-announcements?index=equities&from_date={a}&to_date={b}'
+
+SUBMITTED = re.compile(r'(submitted|informed).{0,60}financial results? .{0,40}(period|quarter|half|nine|year)', re.I)
+SEASONS = (('2024-Q1', '2024-07-01', '2024-08-31'), ('2027-Q1', '2026-07-01', '2026-08-31'),
+           ('2027-Q2', '2026-10-01', '2026-11-30'))
 
 
 def ask(s, url):
@@ -39,42 +47,42 @@ def ask(s, url):
     return out
 
 
-def shapes(s):
-    """What each list returns: paging, page sizes, fields, categories."""
-    out = []
-    for size in (20, 100, 1000, 5000):
-        for page in (0, 1, 2):
-            st, p, n, sec = ask(s, INTEGRATED.format(a='01-11-2026', b='15-11-2026', page=page, size=size))
-            rec = _records(p)
-            head = {k: v for k, v in p.items() if k != 'data'} if isinstance(p, dict) else type(p).__name__
-            out.append(f'integrated size={size} page={page}: {st} {n:,}B {sec}s, {len(rec)} records, {head}, '
-                       f"first {rec[0].get('symbol') if rec else None}/{rec[0].get('seq_Id') if rec else None}")
-            if size == 1000 and page == 1 and rec:
-                out += [f'  record {json.dumps(x)[:900]}' for x in (rec[0], rec[len(rec) // 2])]
-                for f in ('type', 'type_Sub', 'consolidated', 'audited', 'qe_Date', 'diff'):
-                    out.append(f"  {f}: {collections.Counter(str(x.get(f)) for x in rec).most_common(8)}")
-                for f in ('broadcast_Date', 'creation_Date', 'revised_Date'):
-                    v = [x.get(f) for x in rec]
-                    out.append(f'  {f}: {sum(bool(x) for x in v)} of {len(v)} filled, e.g. {v[:3]}')
-    for name, url, a, b in (('old list', OLD, '01-11-2026', '15-11-2026'), ('old list', OLD, '01-08-2024', '15-08-2024'),
-                            ('announcements', ANNOUNCED, '12-11-2026', '12-11-2026'),
-                            ('announcements', ANNOUNCED, '09-11-2026', '13-11-2026'),
-                            ('announcements', ANNOUNCED, '12-08-2024', '12-08-2024')):
-        st, p, n, sec = ask(s, url.format(a=a, b=b))
-        rec = _records(p)
-        out.append(f'{name} {a}..{b}: {st} {n:,}B {sec}s, {len(rec)} records')
-        if rec:
-            out.append(f'  record {json.dumps(rec[0])[:900]}')
-        if name == 'announcements' and rec:
-            out.append(f"  desc: {collections.Counter(str(x.get('desc')) for x in rec).most_common(25)}")
-            hit = [x for x in rec if 'result' in json.dumps(x).lower()]
-            out += [f'  mentions results: {len(hit)}'] + [f'  hit {json.dumps(x)[:700]}' for x in hit[:3]]
-    return out
+def _day(x):
+    return x.strftime('%d-%m-%Y')
+
+
+def season(s, start, end):
+    """Every record of one results season: (source, symbol, kind, time), as NSE wrote it."""
+    start, end = pd.Timestamp(start), pd.Timestamp(end)
+    rows, notes = [], []
+    st, p, n, sec = ask(s, INTEGRATED.format(a=_day(start), b=_day(end), page=1, size=20000))
+    notes.append(f"integrated {st} {len(_records(p))} of {p.get('totalCount') if isinstance(p, dict) else None}, {sec}s")
+    rows += [('integrated', x.get('symbol'), x.get('type_Sub'), x.get('broadcast_Date') or x.get('revised_Date'),
+              x.get('qe_Date')) for x in _records(p)]
+    st, p, n, sec = ask(s, OLD.format(a=_day(start), b=_day(end)))
+    notes.append(f'old {st} {len(_records(p))}, {sec}s')
+    rows += [('old', x.get('symbol'), x.get('period'), x.get('exchdisstime'), x.get('toDate')) for x in _records(p)]
+    st, p, n, sec = ask(s, MEETINGS.format(a=_day(start), b=_day(end)))
+    notes.append(f'meetings {st} {len(_records(p))}, {sec}s')
+    rows += [('meeting', x[0], '', str(x[2].date()), '') for x in parse_meetings(p)]
+    for a in pd.date_range(start, end, freq='5D'):
+        b = min(a + pd.Timedelta(days=4), end)
+        st, p, n, sec = ask(s, ANNOUNCED.format(a=_day(a), b=_day(b)))
+        hit = [x for x in _records(p) if SUBMITTED.search(str(x.get('attchmntText')))]
+        notes.append(f'announcements {a.date()}: {st} {len(_records(p))}, {len(hit)} hits, {sec}s')
+        rows += [('announced', x.get('symbol'), x.get('desc'), x.get('exchdisstime') or x.get('an_dt'), '') for x in hit]
+    return pd.DataFrame(rows, columns=['source', 'symbol', 'kind', 'time', 'period']).drop_duplicates(), notes
 
 
 def run(out_dir):
     os.makedirs(out_dir, exist_ok=True)
-    text = '\n'.join(shapes(_session()))
+    s, out = _session(), []
+    for name, a, b in SEASONS:
+        df, notes = season(s, a, b)
+        out += [f'## {name}'] + notes + [str(df.groupby(['source', 'kind']).size().to_dict())]
+        raw = base64.b64encode(gzip.compress(df.to_csv(index=False).encode())).decode()
+        out += [f'DATA {name} {raw[i:i + 3000]}' for i in range(0, len(raw), 3000)]
+    text = '\n'.join(out)
     with open(os.path.join(out_dir, 'RESULTS_DATES.md'), 'w') as fh:
         fh.write(text + '\n')
     print(text)
