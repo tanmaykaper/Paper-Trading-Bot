@@ -83,7 +83,10 @@ def refresh(folder, today, get=None, lookback_days=LOOKBACK_DAYS, pause=0.5, ret
         new, failed = pd.DataFrame(columns=COLUMNS), [('all', 'error')]
     before = len(old)
     cal = pd.concat([old, new[COLUMNS] if len(new) else None], ignore_index=True)
-    cal = cal.drop_duplicates(subset=COLUMNS).sort_values('when').reset_index(drop=True)
+    # One order for the same records, so a run that learns nothing leaves the file unchanged;
+    # and one record a day from each source: the first (a company files twice, alone and consolidated).
+    cal = cal.sort_values(['when', 'symbol', 'source', 'isin'], ignore_index=True)
+    cal = cal.loc[~cal.assign(when=cal['when'].dt.normalize()).duplicated(['symbol', 'isin', 'when', 'source'])]
     cal = cal[cal['when'] >= today - pd.Timedelta(days=KEEP_DAYS)].reset_index(drop=True)
     added = max(len(cal) - before, 0)
     try:

@@ -203,6 +203,20 @@ def test_the_feed_merges_new_results_into_the_saved_calendar(tmp_path):
     assert len(feed.load(os.path.join(str(tmp_path), feed.CACHE))) == 1
 
 
+def test_a_run_that_learns_nothing_leaves_the_file_unchanged(tmp_path):
+    """Over the Christmas holiday three commits reshuffled 2,100 rows and added none."""
+    path = tmp_path / feed.CACHE
+    feed.refresh(str(tmp_path), '2026-12-11', get=_nse(58), pause=0, retry_wait=0)
+    before = path.read_text()
+    backwards = lambda url: list(reversed(_nse(58)(url))) if isinstance(_nse(58)(url), list) else {'data': []}  # noqa: E731
+    _, st = feed.refresh(str(tmp_path), '2026-12-11', get=backwards, pause=0, retry_wait=0)
+    assert st.added == 0 and path.read_text() == before
+    twice = [dict(FILING, exchdisstime=f'04-Dec-2026 {t}') for t in ('17:40:00', '17:14:07')]      # filed twice
+    get = lambda url: {'data': twice} if 'financial-results' in url and '12-2026' in url else {'data': []}  # noqa: E731
+    cal, st = feed.refresh(str(tmp_path), '2026-12-11', get=get, pause=0, retry_wait=0)
+    assert st.added == 1 and cal.loc[cal['source'] == 'filing', 'when'].tolist() == [pd.Timestamp('2026-12-04 17:14:07')]
+
+
 def test_a_refused_feed_keeps_the_calendar_and_says_so(tmp_path):
     ok = lambda url: {'data': [FILING]} if 'financial-results' in url else {'data': []}     # noqa: E731
     feed.refresh(str(tmp_path), '2026-12-11', get=ok, pause=0, retry_wait=0)

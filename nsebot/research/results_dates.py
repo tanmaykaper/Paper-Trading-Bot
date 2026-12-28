@@ -93,26 +93,24 @@ def wording(s, months=('2017-08', '2018-11', '2020-02', '2021-08', '2022-11', '2
 
 
 def run(out_dir):
-    """NSE's calendar from Apr 2017 by the live feed's own fetch, printed for an offline re-run of E1."""
-    import concurrent.futures as cf
-    from .earnings_lab import CAL_FROM, fetch_calendar
-    today = pd.Timestamp.today().normalize()
-    p = ask(_session(), ANNOUNCED.format(a='13-08-2018', b='14-08-2018'))[1]
-    print('OLD RECORD', [{k: x.get(k) for k in ('an_dt', 'exchdisstime', 'dt', 'sort_date', 'difference')} for x in _records(p)[:3]])
-    edges = [CAL_FROM, pd.Timestamp('2018-06-01'), pd.Timestamp('2019-07-01'), pd.Timestamp('2020-09-01')]
-    with cf.ThreadPoolExecutor(3) as ex:
-        got = list(ex.map(lambda k: fetch_calendar(edges[k], edges[k + 1] - pd.Timedelta(days=1), pause=0.5), range(3)))
-    ev = pd.concat([g[0] for g in got], ignore_index=True)
-    print('failed', [g[1] for g in got])
-    print(ev.groupby([ev['when'].dt.year, 'source']).size().unstack().to_string())
-    day = ev['when'].dt.normalize()
-    ev = ev.sort_values('when').groupby(['symbol', day, 'source'], sort=False).head(1)      # the first of a day is enough
-    ev['when'] = ev['when'].dt.strftime('%y%m%d%H%M')
-    ev['source'] = ev['source'].str[0]
-    raw = base64.b64encode(gzip.compress(ev.sort_values(['symbol', 'when']).to_csv(index=False).encode(), 9)).decode()
-    print('size', len(ev), len(raw))
-    for i in range(0, len(raw), 4000):
-        print('DATA', raw[i:i + 4000])
+    """The real swing command on a copy of the live state, its last session undone: nothing is saved."""
+    import json
+    import shutil
+    import tempfile
+    from ..__main__ import main as bot
+    root = tempfile.mkdtemp()
+    shutil.copytree('state', os.path.join(root, 'state'))
+    p = os.path.join(root, 'state', 'shadow', 'swing')
+    st = json.load(open(os.path.join(p, 'state.json')))
+    st['last_processed'] = '2026-12-24'
+    json.dump(st, open(os.path.join(p, 'state.json'), 'w'))
+    os.chdir(root)
+    for k in (1, 2):
+        t = time.time()
+        print(f'RUN {k} exit', bot(['swing', '--state', 'state']), f'{time.time() - t:.0f}s')
+        raw = open(os.path.join(p, 'results_calendar.csv'), 'rb').read()
+        cal = pd.read_csv(os.path.join(p, 'results_calendar.csv'))
+        print(f'CALENDAR {k}', len(cal), cal['source'].value_counts().to_dict(), len(raw), hash(raw) % 10 ** 6)
 
 
 def main(argv=None):
