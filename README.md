@@ -138,7 +138,7 @@ Yahoo (free) ──► DailyMarket / 5m bars ──► signal engine ──► a
 ```
 
 **Swing (E1, shadow), end of day:**
-1. Read the last 45 days of NSE results filings into a saved calendar (`nsebot/results_feed.py`). If NSE refuses, leave the session to a later scheduled run; the last run before the open processes it with no new entries.
+1. Read the last 45 days of NSE results announcements, filings and board meetings into a saved calendar (`nsebot/results_feed.py`). The earliest timestamp dates a result; the report warns if too few have one. If NSE refuses, leave the session to a later scheduled run; the last run before the open processes it with no new entries.
 2. Fetch every stock on NSE's list (E1 ranks the whole market), then fill yesterday's plans at today's open. A plan cancels if the open is already through its stop.
 3. Rescale any holding whose stock split or issued a bonus. Then walk each position through every bar it hasn't seen yet. Exits:
    - the gap-aware stop;

@@ -97,7 +97,9 @@ def run(out_dir):
     import concurrent.futures as cf
     from .earnings_lab import CAL_FROM, fetch_calendar
     today = pd.Timestamp.today().normalize()
-    edges = [CAL_FROM, pd.Timestamp('2020-07-01'), pd.Timestamp('2023-10-01'), today + pd.Timedelta(days=1)]
+    p = ask(_session(), ANNOUNCED.format(a='13-08-2018', b='14-08-2018'))[1]
+    print('OLD RECORD', [{k: x.get(k) for k in ('an_dt', 'exchdisstime', 'dt', 'sort_date', 'difference')} for x in _records(p)[:3]])
+    edges = [CAL_FROM, pd.Timestamp('2018-06-01'), pd.Timestamp('2019-07-01'), pd.Timestamp('2020-09-01')]
     with cf.ThreadPoolExecutor(3) as ex:
         got = list(ex.map(lambda k: fetch_calendar(edges[k], edges[k + 1] - pd.Timedelta(days=1), pause=0.5), range(3)))
     ev = pd.concat([g[0] for g in got], ignore_index=True)

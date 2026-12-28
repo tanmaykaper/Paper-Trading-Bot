@@ -46,6 +46,8 @@ def test_announcements_and_integrated_filings_are_parsed_look_alikes_are_not():
         says('X has informed the Exchange about reasons for Delayed/Non-submission of Financial Results'),
         says('X has submitted the Exchange the Voting Results and the Scrutinizer\'s Report'), says(None)])
     assert len(a) == 2 and a[0] == ('ABC', 'INE000A01010', pd.Timestamp('2026-11-13 14:02:11'), 'announcement')
+    old = E.parse_announcements([dict(ANNOUNCEMENT, exchdisstime='-', an_dt='14-Aug-2018 17:10:18')])
+    assert old[0][2] == pd.Timestamp('2018-08-14 17:10:18')
     revision = dict(INTEGRATED, type_Sub='Revision', broadcast_Date=None, revised_Date='15-NOV-2026 20:51:20')
     f = E.parse_integrated({'data': [INTEGRATED, revision], 'totalCount': 2})
     assert f == [('ABC', '', pd.Timestamp('2026-11-13 19:43:11'), 'filing')]

@@ -203,7 +203,8 @@ def parse_announcements(payload):
     """The company's own announcement of its results: the first moment they are public."""
     rows = []
     for r in _records(payload):
-        when = _when(r.get('exchdisstime') or r.get('an_dt'))
+        when = _when(r.get('exchdisstime'))
+        when = _when(r.get('an_dt')) if pd.isna(when) else when      # before mid-2020 only the second is set
         sym = str(r.get('symbol') or '').strip()
         if sym and pd.notna(when) and ANNOUNCED.search(str(r.get('attchmntText') or '')):
             rows.append((sym, str(r.get('sm_isin') or '').strip(), when, 'announcement'))
