@@ -23,10 +23,10 @@
     "score": 5.3241,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-CUPID-1",
-    "anchor_date": "2026-12-29",
-    "anchor_open": 377.0,
-    "anchor_close": 379.29998779296875,
-    "gap_checked": "2026-12-29"
+    "anchor_date": "2026-12-30",
+    "anchor_open": 379.79998779296875,
+    "anchor_close": 292.04998779296875,
+    "gap_checked": "2026-12-30"
    }
   },
   {
@@ -49,10 +49,10 @@
     "score": 4.795,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-STLTECH-2",
-    "anchor_date": "2026-12-29",
-    "anchor_open": 589.0,
-    "anchor_close": 587.5999755859375,
-    "gap_checked": "2026-12-29"
+    "anchor_date": "2026-12-30",
+    "anchor_open": 580.0,
+    "anchor_close": 583.0999755859375,
+    "gap_checked": "2026-12-30"
    }
   },
   {
@@ -75,10 +75,10 @@
     "score": 3.6712,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-SIGMAADV-3",
-    "anchor_date": "2026-12-29",
-    "anchor_open": 957.0,
-    "anchor_close": 922.0499877929688,
-    "gap_checked": "2026-12-29"
+    "anchor_date": "2026-12-30",
+    "anchor_open": 919.7999877929688,
+    "anchor_close": 931.6500244140625,
+    "gap_checked": "2026-12-30"
    }
   },
   {
@@ -101,10 +101,10 @@
     "score": 3.2975,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-BLISSGVS-4",
-    "anchor_date": "2026-12-29",
-    "anchor_open": 734.5999755859375,
-    "anchor_close": 741.0999755859375,
-    "gap_checked": "2026-12-29"
+    "anchor_date": "2026-12-30",
+    "anchor_open": 741.0999755859375,
+    "anchor_close": 704.0499877929688,
+    "gap_checked": "2026-12-30"
    }
   },
   {
@@ -127,10 +127,10 @@
     "score": 2.5397,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-INDSWFTLAB-7",
-    "anchor_date": "2026-12-29",
-    "anchor_open": 289.8999938964844,
-    "anchor_close": 284.3999938964844,
-    "gap_checked": "2026-12-29"
+    "anchor_date": "2026-12-30",
+    "anchor_open": 285.3999938964844,
+    "anchor_close": 277.75,
+    "gap_checked": "2026-12-30"
    }
   },
   {
@@ -153,10 +153,10 @@
     "score": 1.9902,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-HFCL-8",
-    "anchor_date": "2026-12-29",
-    "anchor_open": 175.0,
-    "anchor_close": 175.77000427246094,
-    "gap_checked": "2026-12-29"
+    "anchor_date": "2026-12-30",
+    "anchor_open": 175.39999389648438,
+    "anchor_close": 166.99000549316406,
+    "gap_checked": "2026-12-30"
    }
   },
   {
@@ -179,10 +179,10 @@
     "score": 1.913,
     "last_bar": "2026-10-05 00:00:00",
     "order_id": "PAPER-AEROFLEX-9",
-    "anchor_date": "2026-12-29",
-    "anchor_open": 514.4000244140625,
-    "anchor_close": 507.6499938964844,
-    "gap_checked": "2026-12-29"
+    "anchor_date": "2026-12-30",
+    "anchor_open": 510.8999938964844,
+    "anchor_close": 488.95001220703125,
+    "gap_checked": "2026-12-30"
    }
   },
   {
@@ -205,10 +205,10 @@
     "score": 2.1945,
     "last_bar": "2026-12-10 00:00:00",
     "order_id": "PAPER-MENONBE-1",
-    "anchor_date": "2026-12-29",
-    "anchor_open": 372.3999938964844,
-    "anchor_close": 372.79998779296875,
-    "gap_checked": "2026-12-29",
+    "anchor_date": "2026-12-30",
+    "anchor_open": 374.95001220703125,
+    "anchor_close": 352.20001220703125,
+    "gap_checked": "2026-12-30",
     "entry_anchor": {
      "date": "2026-12-11",
      "open": 342.5,
@@ -236,10 +236,10 @@
     "score": 2.0071,
     "last_bar": "2026-12-17 00:00:00",
     "order_id": "PAPER-SGMART-1",
-    "anchor_date": "2026-12-29",
-    "anchor_open": 803.0,
-    "anchor_close": 801.4000244140625,
-    "gap_checked": "2026-12-29",
+    "anchor_date": "2026-12-30",
+    "anchor_open": 801.4000244140625,
+    "anchor_close": 800.2000122070312,
+    "gap_checked": "2026-12-30",
     "entry_anchor": {
      "date": "2026-12-18",
      "open": 821.0,
@@ -267,10 +267,10 @@
     "score": 1.8048,
     "last_bar": "2026-12-24 00:00:00",
     "order_id": "PAPER-SANSERA-1",
-    "anchor_date": "2026-12-29",
-    "anchor_open": 5332.0,
-    "anchor_close": 5266.2998046875,
-    "gap_checked": "2026-12-29",
+    "anchor_date": "2026-12-30",
+    "anchor_open": 5287.2001953125,
+    "anchor_close": 5511.5,
+    "gap_checked": "2026-12-30",
     "entry_anchor": {
      "date": "2026-12-28",
      "open": 5400.0,
@@ -298,10 +298,10 @@
     "score": 1.7317,
     "last_bar": "2026-12-24 00:00:00",
     "order_id": "PAPER-ATHERENERG-2",
-    "anchor_date": "2026-12-29",
+    "anchor_date": "2026-12-30",
     "anchor_open": 2160.0,
-    "anchor_close": 2160.0,
-    "gap_checked": "2026-12-29",
+    "anchor_close": 2100.0,
+    "gap_checked": "2026-12-30",
     "entry_anchor": {
      "date": "2026-12-28",
      "open": 2160.60009765625,
@@ -316,7 +316,7 @@
   "cooldown_left": 0,
   "reduced": false,
   "reduced_left": 0,
-  "session": "2026-12-29",
+  "session": "2026-12-30",
   "trades_today": 0,
   "realised_today": 0.0,
   "peak_equity": 148617.97831032114,
@@ -325,13 +325,13 @@
   "latched_sessions": 0,
   "trips": []
  },
- "last_processed": "2026-12-29",
+ "last_processed": "2026-12-30",
  "traded_today": [],
  "trade_seq": 17,
  "low_eligible_runs": 0,
  "last_eligible": 846,
  "starved_rebalances": 0,
- "sessions_since_rebalance": 2,
+ "sessions_since_rebalance": 3,
  "flows": [
   {
    "session": "2026-11-03",
